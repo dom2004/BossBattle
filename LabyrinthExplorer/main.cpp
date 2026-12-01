@@ -2,14 +2,17 @@
 
 int main() {
 
-	const int screenHeight = 600;
-	const int screenWidth = 800;
-	InitWindow(screenWidth, screenHeight, "Labyrinth Explorer");
+	SetConfigFlags(FLAG_BORDERLESS_WINDOWED_MODE);
+	InitWindow(0, 0, "Labyrinth Explorer");
 	SetTargetFPS(60);
 
-	Vector2 playerPos = { screenWidth / 2.0f, screenHeight / 2.f };
+	Texture2D texture = LoadTexture("Assets/placeholder.png");
+
+	Vector2 playerPos = { GetScreenWidth() / 2.0f, GetScreenHeight() / 2.f };
 	float playerSpeed = 250.0f;
 	float playerRadius = 18.0f;
+
+	float scale = 0.50f; 
 
 	while (!WindowShouldClose()) {
 		float dt = GetFrameTime();
@@ -20,13 +23,15 @@ int main() {
 		if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) playerPos.x += playerSpeed * dt;
 
 		BeginDrawing();
-		ClearBackground(Color{ 20, 20, 28, 255 });
+		ClearBackground(BLACK);
 
 		DrawText("Test! Move with WASD", 20, 20, 20, WHITE);
-		DrawCircleV(playerPos, playerRadius, GOLD);
+		Vector2 drawPos = { playerPos.x - (texture.width * scale) / 2.0f, playerPos.y - (texture.height * scale) / 2.0f };
+		DrawTextureEx(texture, drawPos, 0.0f, scale, WHITE);
 		EndDrawing();
 	}
 
+	UnloadTexture(texture);
 	CloseWindow();
 	return 0;
 }
