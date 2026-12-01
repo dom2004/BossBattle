@@ -1,10 +1,16 @@
 #include "raylib.h"
+#include "EngineCore/Shapes/AABB.h"
+#include "EngineCore/Shapes/Circle.h"
+#include "EngineCore/Math/Vec2.h"	
 
 int main() {
 
 	SetConfigFlags(FLAG_BORDERLESS_WINDOWED_MODE);
-	InitWindow(0, 0, "Labyrinth Explorer");
+	InitWindow(0, 0, "Labyrinth Explorer - Shape Test");
 	SetTargetFPS(60);
+
+	float screenW = static_cast<float>(GetScreenWidth());
+	float screenH = static_cast<float>(GetScreenHeight());
 
 	Texture2D texture = LoadTexture("Assets/placeholder.png");
 
