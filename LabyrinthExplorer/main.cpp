@@ -12,32 +12,45 @@ int main() {
 	float screenW = static_cast<float>(GetScreenWidth());
 	float screenH = static_cast<float>(GetScreenHeight());
 
-	Texture2D texture = LoadTexture("Assets/placeholder.png");
+	EngineCore::Circle playerCircle({ screenW * 0.35f, screenH * 0.5f }, 24.0f);
+	EngineCore::Circle testCircle({ screenW * 0.65f, screenH * 0.35f }, 40.0f);
+	EngineCore::AABB testWall({ screenW * 0.5f, screenH * 0.5f }, 160.0f, 160.0f);
 
-	Vector2 playerPos = { GetScreenWidth() / 2.0f, GetScreenHeight() / 2.f };
+	EngineCore::Shape* playerShape = &playerCircle;
+	EngineCore::Shape* wallShape = &testWall;
+	EngineCore::Shape* orbShape = &testCircle;
+
 	float playerSpeed = 250.0f;
-	float playerRadius = 18.0f;
-
-	float scale = 0.50f; 
 
 	while (!WindowShouldClose()) {
 		float dt = GetFrameTime();
 
-		if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))    playerPos.y -= playerSpeed * dt;
-		if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))  playerPos.y += playerSpeed * dt;
-		if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))  playerPos.x -= playerSpeed * dt;
-		if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) playerPos.x += playerSpeed * dt;
+		EngineCore::Vec2 input = { 0.0f, 0.0f };
+		if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))    input.y -= 1.0f;
+		if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))  input.y += 1.0f;
+		if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))  input.x -= 1.0f;
+		if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) input.x += 1.0f;
+
+		playerCircle._position += input.Normalised() * playerSpeed * dt;
+
+		bool hitWall = playerShape->Intersects(*wallShape);
+		bool hitOrb = playerShape->Intersects(*orbShape);
 
 		BeginDrawing();
 		ClearBackground(BLACK);
 
-		DrawText("Test! Move with WASD", 20, 20, 20, WHITE);
-		Vector2 drawPos = { playerPos.x - (texture.width * scale) / 2.0f, playerPos.y - (texture.height * scale) / 2.0f };
-		DrawTextureEx(texture, drawPos, 0.0f, scale, WHITE);
+		DrawText("WASD / Arrows: Move Circle | Shapes turn RED on Collision", 20, 20, 20, WHITE);
+
+		EngineCore::Vec2 boxMin = testWall.GetMin();
+		EngineCore::Vec2 boxSize = testWall.GetSize();
+		DrawRectangleLinesEx({boxMin.x, boxMin.y, boxSize.x, boxSize.y}, 3.0f, hitWall ? RED : WHITE);
+
+		DrawCircleLines(static_cast<int>(playerCircle._position.x), static_cast<int>(playerCircle._position.y), playerCircle._radius, hitWall ? RED : YELLOW);
+
+		DrawCircleV({ testCircle._position.x, testCircle._position.y }, testCircle._radius, hitOrb ? RED : GREEN);
 		EndDrawing();
 	}
 
-	UnloadTexture(texture);
 	CloseWindow();
 	return 0;
 }

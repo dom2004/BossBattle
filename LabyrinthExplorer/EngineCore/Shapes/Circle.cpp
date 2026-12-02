@@ -18,7 +18,7 @@ namespace EngineCore {
 		Vec2 max = box.GetMax();
 
 		float closestX = std::clamp(_position.x, min.x, max.x);
-		float closestY = std::clamp(_position.y, min.y, min.y);
+		float closestY = std::clamp(_position.y, min.y, max.y);
 		Vec2 closestPoint = { closestX, closestY };
 
 		return Vec2::DistanceSq(_position, closestPoint) <= (_radius * _radius);
