@@ -5,6 +5,7 @@
 
 int main() {
 
+	// Set up window 
 	SetConfigFlags(FLAG_BORDERLESS_WINDOWED_MODE);
 	InitWindow(0, 0, "Labyrinth Explorer - Shape Test");
 	SetTargetFPS(60);
@@ -12,6 +13,7 @@ int main() {
 	float screenW = static_cast<float>(GetScreenWidth());
 	float screenH = static_cast<float>(GetScreenHeight());
 
+	// Set up shapes
 	EngineCore::Circle playerCircle({ screenW * 0.35f, screenH * 0.5f }, 24.0f);
 	EngineCore::Circle testCircle({ screenW * 0.65f, screenH * 0.35f }, 40.0f);
 	EngineCore::AABB testWall({ screenW * 0.5f, screenH * 0.5f }, 160.0f, 160.0f);
@@ -22,6 +24,7 @@ int main() {
 
 	float playerSpeed = 250.0f;
 
+	// Main loop
 	while (!WindowShouldClose()) {
 		float dt = GetFrameTime();
 
