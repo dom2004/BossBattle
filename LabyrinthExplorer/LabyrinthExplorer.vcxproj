@@ -116,7 +116,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Dependencies\include;$(ProjectDir)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Dependencies\include;$(ProjectDir);imgui</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
     <Link>
@@ -147,17 +147,23 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="EngineCore\GridMap.cpp" />
+    <ClCompile Include="EngineCore\AI\Agent.cpp" />
+    <ClCompile Include="EngineCore\World\GridMap.cpp" />
     <ClCompile Include="EngineCore\Shapes\AABB.cpp" />
     <ClCompile Include="EngineCore\Shapes\Circle.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="EngineCore\AI\PhysicsObject.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="EngineCore\AI\Agent.h" />
+    <ClInclude Include="EngineCore\AI\ITargetable.h" />
+    <ClInclude Include="EngineCore\AI\SteeringBehaviour.h" />
     <ClInclude Include="EngineCore\Shapes\AABB.h" />
     <ClInclude Include="EngineCore\Shapes\Circle.h" />
     <ClInclude Include="EngineCore\Shapes\Shape.h" />
     <ClInclude Include="EngineCore\Math\Vec2.h" />
-    <ClInclude Include="EngineCore\GridMap.h" />
+    <ClInclude Include="EngineCore\World\GridMap.h" />
+    <ClInclude Include="EngineCore\AI\PhysicsObject.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

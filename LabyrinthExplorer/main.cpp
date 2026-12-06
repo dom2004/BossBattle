@@ -1,30 +1,75 @@
 #include "raylib.h"
+#include "imgui.h"
+#include "rlimgui.h"
 #include "EngineCore/Shapes/AABB.h"
 #include "EngineCore/Shapes/Circle.h"
 #include "EngineCore/Math/Vec2.h"	
-#include "EngineCore/GridMap.h"
+#include "EngineCore/World/GridMap.h"
+#include "EngineCore/AI/Agent.h"
+#include "EngineCore/AI/PhysicsObject.h"
+#include <algorithm>
+#include <vector>
+
+struct PlayerTarget : public EngineCore::ITargetable {
+	EngineCore::Vec2 Position{ 0.0f, 0.0f };
+	EngineCore::Vec2 GetTargetPosition() const override { return Position; }
+};
+
+class SeekBehaviour : public EngineCore::SteeringBehaviour {
+public: 
+	const EngineCore::ITargetable* Target = nullptr;
+
+	explicit SeekBehaviour(const EngineCore::ITargetable* target) : Target(target) {}
+
+	EngineCore::Vec2 CalculateSteeringForce(const EngineCore::Agent& agent) override {
+		if (!Target) return { 0.0f, 0.0f };
+
+		EngineCore::Vec2 toTarget = Target->GetTargetPosition() - agent.GetPosition();
+		if (toTarget.LengthSq() < 0.0001f) return { 0.0f, 0.0f };
+
+		EngineCore::Vec2 desiredVelocity = toTarget.Normalised() * agent.MaxSpeed;
+		return desiredVelocity - agent.GetVelocity();
+	}
+};
 
 int main() {
-
-	// Set up window 
-	SetConfigFlags(FLAG_BORDERLESS_WINDOWED_MODE);
-	InitWindow(0, 0, "Labyrinth Explorer - Procedural Maze");
-	SetTargetFPS(60);
-
+	// Maze Variables
 	const int cols = 25;
 	const int rows = 19;
 	const float tileSize = 48.0f;
 
-	float screenW = static_cast<float>(GetScreenWidth());
-	float screenH = static_cast<float>(GetScreenHeight());
+	// Set up window 
+	const float virtualWidth = cols * tileSize;
+	const float virtualHeight = rows * tileSize;
+	SetConfigFlags(FLAG_WINDOW_RESIZABLE);
+	InitWindow(static_cast<int>(virtualWidth), static_cast<int>(virtualHeight), "Labyrinth Explorer - Agent and Physics Test");
+	SetTargetFPS(60);
 
 	EngineCore::GridMap map(cols, rows, tileSize);
 	unsigned int seed = 1;
 	map.GenerateMaze(seed, 14, 4);
 
-	EngineCore::Circle playerCircle(map.GetPlayerSpawnWorldPos(), tileSize * 0.35);
-	float playerSpeed = 250.0f;
+	const float entityRadius = tileSize * 0.35f;
+	EngineCore::PhysicsObject playerPhysics(1.0f, map.GetPlayerSpawnWorldPos());
+	PlayerTarget playerTarget;
+	playerTarget.Position = playerPhysics.GetPosition();
+	const float playerSpeed = 220.0f;
 
+	SeekBehaviour seekPlayer(&playerTarget);
+	std::vector<EngineCore::Agent> agents;
+
+	auto spawnAgents = [&]() {
+		agents.clear();
+		for (const auto& spawnPos : map.GetHunterSpawnsWorldPos()) {
+			EngineCore::Agent agent(spawnPos, 0.0f, &seekPlayer, entityRadius);
+			agent.MaxSpeed = 140.0f;
+			agent.Steering = 6.0f;
+			agent.TrailDistance = 24.0f;
+			agents.push_back(agent);
+		}
+	};
+
+	spawnAgents();
 
 	// Main loop
 	while (!WindowShouldClose()) {
@@ -33,7 +78,9 @@ int main() {
 		if (IsKeyPressed(KEY_R)) {
 			seed++;
 			map.GenerateMaze(seed, 14, 4);
-			playerCircle._position = map.GetPlayerSpawnWorldPos();
+			playerPhysics.SetPosition(map.GetPlayerSpawnWorldPos());
+			playerPhysics.SetVelocity({ 0.0f, 0.0f });
+			spawnAgents();
 		}
 
 		EngineCore::Vec2 input = { 0.0f, 0.0f };
@@ -42,11 +89,20 @@ int main() {
 		if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))  input.x -= 1.0f;
 		if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) input.x += 1.0f;
 
-		playerCircle._position += input.Normalised() * playerSpeed * dt;
+		playerPhysics.SetVelocity(input.Normalised() * playerSpeed);
+		playerPhysics.Update(dt);
+		playerPhysics.ResolveWallCollisions(map, entityRadius);
+		playerTarget.Position = playerPhysics.GetPosition();
+
+		for (auto& agent : agents) {
+			agent.Update(dt);
+			agent.GetPhysics();
+			agent.GetPhysics().ResolveWallCollisions(map, agent.Radius);
+		}
 
 
 		BeginDrawing();
-		ClearBackground(Color {18,20,26,255});
+		ClearBackground(Color{ 18,20,26,255 });
 
 		for (int r = 0; r < map.GetRows(); ++r) {
 			for (int c = 0; c < map.GetCols(); ++c) {
@@ -68,19 +124,26 @@ int main() {
 						DrawCircleLines(static_cast<int>(center.x), static_cast<int>(center.y), tileSize * 0.34f, Color{ 0, 255, 0, 255 });
 					}
 				}
-		
+
 			}
 		}
 
-		for (const auto& spawn : map.GetHunterSpawnsWorldPos()) {
-			DrawCircle(static_cast<int>(spawn.x), static_cast<int>(spawn.y), tileSize * 0.35f, Color{ 200, 0, 0, 255 });
+		for (const auto& agent : agents) {
+			EngineCore::Vec2 aPos = agent.GetPosition();
+			EngineCore::Vec2 facing = agent.GetFacingVector();
+			EngineCore::Vec2 trailPos = agent.GetTargetPosition();
+
+			DrawCircle(static_cast<int>(aPos.x), static_cast<int>(aPos.y), agent.Radius, RED);
+			DrawLine(static_cast<int>(aPos.x), static_cast<int>(aPos.y), static_cast<int>(aPos.x + facing.x * (agent.Radius + 10.0f)), static_cast<int>(aPos.y + facing.y * (agent.Radius + 10.0f)), WHITE);
+			DrawCircle(static_cast<int>(trailPos.x), static_cast<int>(trailPos.y), 4.0f, ORANGE);
 		}
 
-		DrawCircle(static_cast<int>(playerCircle._position.x), static_cast<int>(playerCircle._position.y), playerCircle._radius, Color{ 255, 255, 0, 255 });
 
-		DrawText(TextFormat("Seed: %u | Press [R] to Regenerate Maze with new seed", seed), 20, 20, 20, WHITE);
+		EngineCore::Vec2 pPos = playerPhysics.GetPosition();
+		DrawCircle(static_cast<int>(pPos.x), static_cast<int>(pPos.y), entityRadius, YELLOW);
+
+		DrawText(TextFormat("Seed: %u | Press [R] to Regenerate Maze with a new seed", seed), 14, 14, 20, RAYWHITE);
 		EndDrawing();
-
 	}
 
 	CloseWindow();

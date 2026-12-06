@@ -1,4 +1,4 @@
-#include "EngineCore/GridMap.h"
+#include "EngineCore/World/GridMap.h"
 #include <random>
 #include <algorithm>
 #include <cmath>
