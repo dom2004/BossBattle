@@ -148,6 +148,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="EngineCore\AI\Agent.cpp" />
+    <ClCompile Include="EngineCore\AI\NavMesh.cpp" />
     <ClCompile Include="EngineCore\World\GridMap.cpp" />
     <ClCompile Include="EngineCore\Shapes\AABB.cpp" />
     <ClCompile Include="EngineCore\Shapes\Circle.cpp" />
@@ -162,6 +163,11 @@
   <ItemGroup>
     <ClInclude Include="EngineCore\AI\Agent.h" />
     <ClInclude Include="EngineCore\AI\ITargetable.h" />
+    <ClInclude Include="EngineCore\AI\NavMesh.h" />
+    <ClInclude Include="EngineCore\AI\NavMeshEdge.h" />
+    <ClInclude Include="EngineCore\AI\NavMeshNode.h" />
+    <ClInclude Include="EngineCore\AI\PathFollowBehaviour.h" />
+    <ClInclude Include="EngineCore\AI\SparseGraph.h" />
     <ClInclude Include="EngineCore\AI\SteeringBehaviour.h" />
     <ClInclude Include="EngineCore\Shapes\AABB.h" />
     <ClInclude Include="EngineCore\Shapes\Circle.h" />

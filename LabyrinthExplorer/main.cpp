@@ -7,6 +7,8 @@
 #include "EngineCore/World/GridMap.h"
 #include "EngineCore/AI/Agent.h"
 #include "EngineCore/AI/PhysicsObject.h"
+#include "EngineCore/AI/NavMesh.h"
+#include "EngineCore/AI/PathFollowBehaviour.h"
 #include <algorithm>
 #include <vector>
 
@@ -47,7 +49,7 @@ int main() {
 
 	rlImGuiSetup(true);
 	bool showMenu = true;
-	float testSpeed = 140.0f;
+	float aiSpeed = 140.0f;
 
 	EngineCore::GridMap map(cols, rows, tileSize);
 	unsigned int seed = 1;
@@ -57,17 +59,31 @@ int main() {
 	EngineCore::PhysicsObject playerPhysics(1.0f, map.GetPlayerSpawnWorldPos());
 	PlayerTarget playerTarget;
 	playerTarget.Position = playerPhysics.GetPosition();
-	const float playerSpeed = 220.0f;
+	float playerSpeed = 220.0f;
 
+	EngineCore::NavMesh navMesh;
+	navMesh.BuildFromGrid(map);
+
+	bool showNavMesh = false;
+	bool showPaths = true;
+
+	std::vector<EngineCore::PathFollowBehaviour> pathBehaviours;
 	SeekBehaviour seekPlayer(&playerTarget);
 	std::vector<EngineCore::Agent> agents;
 
 	auto spawnAgents = [&]() {
 		agents.clear();
-		for (const auto& spawnPos : map.GetHunterSpawnsWorldPos()) {
-			EngineCore::Agent agent(spawnPos, 0.0f, &seekPlayer, entityRadius);
-			agent.MaxSpeed = testSpeed;
-			agent.Steering = 6.0f;
+		pathBehaviours.clear();
+		
+		const auto spawns = map.GetHunterSpawnsWorldPos();
+		pathBehaviours.reserve(spawns.size());
+		agents.reserve(spawns.size());
+
+		for (const auto& spawnPos : spawns) {
+			pathBehaviours.emplace_back(&navMesh, &playerTarget, tileSize * 0.3f);
+			EngineCore::Agent agent(spawnPos, 0.0f, &pathBehaviours.back(), entityRadius);
+			agent.MaxSpeed = aiSpeed;
+			agent.Steering = 8.0f;
 			agent.TrailDistance = 24.0f;
 			agents.push_back(agent);
 		}
@@ -82,6 +98,7 @@ int main() {
 		if (IsKeyPressed(KEY_R)) {
 			seed++;
 			map.GenerateMaze(seed, 14, 4);
+			navMesh.BuildFromGrid(map);
 			playerPhysics.SetPosition(map.GetPlayerSpawnWorldPos());
 			playerPhysics.SetVelocity({ 0.0f, 0.0f });
 			spawnAgents();
@@ -119,6 +136,18 @@ int main() {
 				int py = static_cast<int>(r * tileSize);
 				int size = static_cast<int>(tileSize);
 
+				if (showNavMesh) {
+					navMesh.DrawDebug(true);
+				}
+
+				if (showPaths) {
+					for (const auto& behaviour : pathBehaviours) {
+						for (size_t i = 1; i < behaviour.CurrentPath.size(); ++i) {
+							DrawLine(static_cast<int>(behaviour.CurrentPath[i - 1].x), static_cast<int>(behaviour.CurrentPath[i - 1].y), static_cast<int>(behaviour.CurrentPath[i].x), static_cast<int>(behaviour.CurrentPath[i].y), YELLOW);
+						}
+					}
+				}
+
 				if (tileType == EngineCore::TileType::Wall) {
 					DrawRectangle(px, py, size, size, Color{ 50, 50, 50, 255 });
 					DrawRectangleLines(px, py, size, size, Color{ 100, 100, 100, 255 });
@@ -155,15 +184,20 @@ int main() {
 
 			ImGui::Begin("Debug Menu [TAB]");
 			ImGui::Text("FPS: %d", GetFPS());
-			bool speedChanged = ImGui::SliderFloat("Agent Speed", &testSpeed, 50.0f, 300.0f);
+			bool aiSpeedChanged = ImGui::SliderFloat("Agent Speed", &aiSpeed, 50.0f, 300.0f);
+			bool playerSpeedChanged = ImGui::SliderFloat("Player Speed", &playerSpeed, 50.0f, 300.0f);
+			ImGui::Checkbox("Show NavMesh", &showNavMesh);
+			ImGui::Checkbox("Show A* Paths", &showPaths);
 			if (ImGui::Button("Reset")) {
-				testSpeed = 140.0f;
-				speedChanged = true;
+				aiSpeed = 140.0f;
+				aiSpeedChanged = true;
+				playerSpeed = 220.0f;
+				playerSpeedChanged = true;
 			}
 
-			if (speedChanged) {
+			if (aiSpeedChanged) {
 				for (auto& agent : agents) {
-					agent.MaxSpeed = testSpeed;
+					agent.MaxSpeed = aiSpeed;
 				}
 			}
 			ImGui::End();
