@@ -52,11 +52,27 @@ namespace EngineCore {
 
 	NavMesh::NodeID NavMesh::PointInsideNode(Vec2 point) const {
 		const auto& nodes = graph.GetNodes();
+		if (nodes.empty()) return GraphType::InvalidNodeId;
+
 		for (NodeID i = 0; i < static_cast<NodeID>(nodes.size()); ++i) {
 			if (nodes[i].Contains(point)) {
 				return i;
 			}
 		}
+
+		NodeID closestId = GraphType::InvalidNodeId;
+		float bestDistanceSq = std::numeric_limits<float>::max();
+
+		for (NodeID i = 0; i < static_cast<NodeID>(nodes.size()); ++i) {
+			float distanceSq = (nodes[i].GetCentre() - point).LengthSq();
+			if (distanceSq < bestDistanceSq) {
+				bestDistanceSq = distanceSq;
+				closestId = i;
+			}
+		}
+		return closestId;
+
+
 		return GraphType::InvalidNodeId;
 	}
 

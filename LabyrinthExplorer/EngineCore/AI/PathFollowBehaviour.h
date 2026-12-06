@@ -26,9 +26,12 @@ namespace EngineCore {
 			bool needsRepath = CurrentPath.empty() || CurrentWaypointIndex >= CurrentPath.size() || (targetPos - m_LastTargetPos).Length() > RepathThreshold;
 
 			if (needsRepath) {
-				CurrentPath = Mesh->GetAStarPath(agentPos, targetPos);
-				m_LastTargetPos = targetPos;
-				CurrentWaypointIndex = (CurrentPath.size() > 2) ? 2 : (CurrentPath.size() > 1 ? 1 : 0);
+				auto newPath = Mesh->GetAStarPath(agentPos, targetPos);
+				if (!newPath.empty()) {
+					CurrentPath = Mesh->GetAStarPath(agentPos, targetPos);
+					m_LastTargetPos = targetPos;
+					CurrentWaypointIndex = (CurrentPath.size() > 2) ? 2 : (CurrentPath.size() > 1 ? 1 : 0);
+				}
 			}
 
 			if (CurrentPath.empty() || CurrentWaypointIndex >= CurrentPath.size()) {
