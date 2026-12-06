@@ -45,6 +45,10 @@ int main() {
 	InitWindow(static_cast<int>(virtualWidth), static_cast<int>(virtualHeight), "Labyrinth Explorer - Agent and Physics Test");
 	SetTargetFPS(60);
 
+	rlImGuiSetup(true);
+	bool showMenu = true;
+	float testSpeed = 140.0f;
+
 	EngineCore::GridMap map(cols, rows, tileSize);
 	unsigned int seed = 1;
 	map.GenerateMaze(seed, 14, 4);
@@ -62,7 +66,7 @@ int main() {
 		agents.clear();
 		for (const auto& spawnPos : map.GetHunterSpawnsWorldPos()) {
 			EngineCore::Agent agent(spawnPos, 0.0f, &seekPlayer, entityRadius);
-			agent.MaxSpeed = 140.0f;
+			agent.MaxSpeed = testSpeed;
 			agent.Steering = 6.0f;
 			agent.TrailDistance = 24.0f;
 			agents.push_back(agent);
@@ -81,6 +85,10 @@ int main() {
 			playerPhysics.SetPosition(map.GetPlayerSpawnWorldPos());
 			playerPhysics.SetVelocity({ 0.0f, 0.0f });
 			spawnAgents();
+		}
+
+		if (IsKeyPressed(KEY_TAB)) {
+			showMenu = !showMenu;
 		}
 
 		EngineCore::Vec2 input = { 0.0f, 0.0f };
@@ -142,10 +150,31 @@ int main() {
 		EngineCore::Vec2 pPos = playerPhysics.GetPosition();
 		DrawCircle(static_cast<int>(pPos.x), static_cast<int>(pPos.y), entityRadius, YELLOW);
 
+		if (showMenu) {
+			rlImGuiBegin();
+
+			ImGui::Begin("Debug Menu [TAB]");
+			ImGui::Text("FPS: %d", GetFPS());
+			bool speedChanged = ImGui::SliderFloat("Agent Speed", &testSpeed, 50.0f, 300.0f);
+			if (ImGui::Button("Reset")) {
+				testSpeed = 140.0f;
+				speedChanged = true;
+			}
+
+			if (speedChanged) {
+				for (auto& agent : agents) {
+					agent.MaxSpeed = testSpeed;
+				}
+			}
+			ImGui::End();
+
+			rlImGuiEnd();
+		}
+
 		DrawText(TextFormat("Seed: %u | Press [R] to Regenerate Maze with a new seed", seed), 14, 14, 20, RAYWHITE);
 		EndDrawing();
 	}
-
+	rlImGuiShutdown();
 	CloseWindow();
 	return 0;
 }
