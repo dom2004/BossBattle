@@ -54,6 +54,9 @@
     <ClCompile Include="EngineCore\AI\AIController.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="EngineCore\AI\AIStates.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="EngineCore\Math\Vec2.h">

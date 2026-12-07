@@ -42,7 +42,7 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>v145</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
@@ -149,6 +149,7 @@
   <ItemGroup>
     <ClCompile Include="EngineCore\AI\Agent.cpp" />
     <ClCompile Include="EngineCore\AI\AIController.cpp" />
+    <ClCompile Include="EngineCore\AI\AIStates.cpp" />
     <ClCompile Include="EngineCore\AI\NavMesh.cpp" />
     <ClCompile Include="EngineCore\World\GridMap.cpp" />
     <ClCompile Include="EngineCore\Shapes\AABB.cpp" />

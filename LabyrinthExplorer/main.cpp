@@ -9,6 +9,7 @@
 #include "EngineCore/AI/PhysicsObject.h"
 #include "EngineCore/AI/NavMesh.h"
 #include "EngineCore/AI/PathFollowBehaviour.h"
+#include "EngineCore/AI/AIController.h"
 #include <algorithm>
 #include <vector>
 
@@ -16,6 +17,17 @@ struct PlayerTarget : public EngineCore::ITargetable {
 	EngineCore::Vec2 Position{ 0.0f, 0.0f };
 	EngineCore::Vec2 GetTargetPosition() const override { return Position; }
 };
+
+static std::pair<const char*, ImVec4> GetAIStateDisplay(EngineCore::AIStateID state) {
+	switch (state) {
+	case EngineCore::AIStateID::PATROL:      return { "PATROL",      ImVec4(0.45f, 0.75f, 1.00f, 1.0f) }; 
+	case EngineCore::AIStateID::INVESTIGATE: return { "INVESTIGATE", ImVec4(1.00f, 0.80f, 0.25f, 1.0f) }; 
+	case EngineCore::AIStateID::HUNT:        return { "HUNT",        ImVec4(1.00f, 0.30f, 0.30f, 1.0f) }; 
+	case EngineCore::AIStateID::AMBUSH:      return { "AMBUSH",      ImVec4(0.85f, 0.35f, 1.00f, 1.0f) }; 
+	case EngineCore::AIStateID::STUN:        return { "STUN",        ImVec4(0.60f, 0.60f, 0.60f, 1.0f) }; 
+	default:                                 return { "UNKNOWN",     ImVec4(1.00f, 1.00f, 1.00f, 1.0f) };
+	}
+}
 
 class SeekBehaviour : public EngineCore::SteeringBehaviour {
 public: 
@@ -67,25 +79,27 @@ int main() {
 	bool showNavMesh = false;
 	bool showPaths = false;
 
-	std::vector<EngineCore::PathFollowBehaviour> pathBehaviours;
-	SeekBehaviour seekPlayer(&playerTarget);
+	std::vector<std::unique_ptr<EngineCore::AIController>> aiControllers;
 	std::vector<EngineCore::Agent> agents;
 
 	auto spawnAgents = [&]() {
 		agents.clear();
-		pathBehaviours.clear();
-		
+		aiControllers.clear();
+
 		const auto spawns = map.GetHunterSpawnsWorldPos();
-		pathBehaviours.reserve(spawns.size());
+		aiControllers.reserve(spawns.size());
 		agents.reserve(spawns.size());
 
 		for (const auto& spawnPos : spawns) {
-			pathBehaviours.emplace_back(&navMesh, &playerTarget, tileSize * 0.3f);
-			EngineCore::Agent agent(spawnPos, 0.0f, &pathBehaviours.back(), entityRadius);
+			auto controller = std::make_unique<EngineCore::AIController>(&navMesh, &map, &playerTarget, &agents);
+			EngineCore::Agent agent(spawnPos, 0.0f, &controller->Path, entityRadius);
 			agent.MaxSpeed = aiSpeed;
-			agent.Steering = 8.0f;
-			agent.TrailDistance = 24.0f;
+			agent.Steering = 12.0f;
+			agent.TrailDistance = tileSize * 0.6f;
+
 			agents.push_back(agent);
+			aiControllers.push_back(std::move(controller));
+
 		}
 	};
 
@@ -95,7 +109,7 @@ int main() {
 	while (!WindowShouldClose()) {
 		float dt = GetFrameTime();
 
-		if (IsKeyPressed(KEY_R)) {
+		if (!ImGui::GetIO().WantCaptureKeyboard && IsKeyPressed(KEY_R)) {
 			seed++;
 			map.GenerateMaze(seed, 14, 4);
 			navMesh.BuildFromGrid(map);
@@ -119,9 +133,14 @@ int main() {
 		playerPhysics.ResolveWallCollisions(map, entityRadius);
 		playerTarget.Position = playerPhysics.GetPosition();
 
+		EngineCore::Vec2 pPos = playerPhysics.GetPosition();
+		EngineCore::Vec2 pVel = playerPhysics.GetVelocity();
+		for (size_t i = 0; i < agents.size(); ++i) {
+			aiControllers[i]->Update(agents[i], dt);
+		}
+
 		for (auto& agent : agents) {
 			agent.Update(dt);
-			agent.GetPhysics();
 			agent.GetPhysics().ResolveWallCollisions(map, agent.Radius);
 		}
 
@@ -136,32 +155,37 @@ int main() {
 				int py = static_cast<int>(r * tileSize);
 				int size = static_cast<int>(tileSize);
 
-				if (showNavMesh) {
-					navMesh.DrawDebug(true);
-				}
-
-				if (showPaths) {
-					for (const auto& behaviour : pathBehaviours) {
-						for (size_t i = 1; i < behaviour.CurrentPath.size(); ++i) {
-							DrawLine(static_cast<int>(behaviour.CurrentPath[i - 1].x), static_cast<int>(behaviour.CurrentPath[i - 1].y), static_cast<int>(behaviour.CurrentPath[i].x), static_cast<int>(behaviour.CurrentPath[i].y), YELLOW);
-						}
-					}
-				}
-
 				if (tileType == EngineCore::TileType::Wall) {
-					DrawRectangle(px, py, size, size, Color{ 50, 50, 50, 255 });
-					DrawRectangleLines(px, py, size, size, Color{ 100, 100, 100, 255 });
+					DrawRectangle(px, py, size, size, Color{ 50,50,50,255 });
+					DrawRectangleLines(px, py, size, size, Color{ 100,100,100,255 });
 				}
 				else {
 					DrawRectangle(px, py, size, size, Color{ 30, 30, 30, 255 });
 
 					if (tileType == EngineCore::TileType::Generator) {
-						EngineCore::Vec2 center = map.GridToWorldCenter(c, r);
-						DrawCircle(static_cast<int>(center.x), static_cast<int>(center.y), tileSize * 0.28f, Color{ 0, 200, 0, 255 });
-						DrawCircleLines(static_cast<int>(center.x), static_cast<int>(center.y), tileSize * 0.34f, Color{ 0, 255, 0, 255 });
+						EngineCore::Vec2 centre = map.GridToWorldCenter(c, r);
+						DrawCircle(static_cast<int>(centre.x), static_cast<int>(centre.y), tileSize * 0.28f, Color{ 0, 200, 0, 255 });
+						DrawCircleLines(static_cast<int>(centre.x), static_cast<int>(centre.y), tileSize * 0.34f, Color{ 0, 255, 0, 255 });
 					}
 				}
+			}
+		}
 
+		if (showNavMesh) {
+			navMesh.DrawDebug(true);
+		}
+
+		if (showPaths) {
+			for (size_t i = 0; i < aiControllers.size(); ++i) {
+				const auto& _fullpath = aiControllers[i]->Path.CurrentPath;
+				if (!_fullpath.empty()) {
+					EngineCore::Vec2 aPos = agents[i].GetPosition();
+					DrawLine(static_cast<int>(aPos.x), static_cast<int>(aPos.y), static_cast<int>(_fullpath[0].x), static_cast<int>(_fullpath[0].y), YELLOW);
+
+					for (size_t j = 1; j < _fullpath.size(); ++j) {
+						DrawLine(static_cast<int>(_fullpath[j - 1].x), static_cast<int>(_fullpath[j - 1].y), static_cast<int>(_fullpath[j].x), static_cast<int>(_fullpath[j].y), YELLOW);
+					}
+				}
 			}
 		}
 
@@ -175,8 +199,6 @@ int main() {
 			DrawCircle(static_cast<int>(trailPos.x), static_cast<int>(trailPos.y), 4.0f, ORANGE);
 		}
 
-
-		EngineCore::Vec2 pPos = playerPhysics.GetPosition();
 		DrawCircle(static_cast<int>(pPos.x), static_cast<int>(pPos.y), entityRadius, YELLOW);
 
 		if (showMenu) {
@@ -188,6 +210,49 @@ int main() {
 			bool playerSpeedChanged = ImGui::SliderFloat("Player Speed", &playerSpeed, 50.0f, 300.0f);
 			ImGui::Checkbox("Show NavMesh", &showNavMesh);
 			ImGui::Checkbox("Show A* Paths", &showPaths);
+			if (ImGui::InputScalar("Seed", ImGuiDataType_U32, &seed, nullptr, nullptr, "%u", ImGuiInputTextFlags_EnterReturnsTrue)) {
+				seed;
+				map.GenerateMaze(seed, 14, 4);
+				navMesh.BuildFromGrid(map);
+				playerPhysics.SetPosition(map.GetPlayerSpawnWorldPos());
+				playerPhysics.SetVelocity({ 0.0f, 0.0f });
+				spawnAgents();
+			}
+			ImGui::SeparatorText("AI Agents");
+
+			if (ImGui::BeginTable("AgentStatesTable", 4, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+				ImGui::TableSetupColumn("Agent", ImGuiTableColumnFlags_WidthFixed, 55.0f);
+				ImGui::TableSetupColumn("State", ImGuiTableColumnFlags_WidthFixed, 95.0f);
+				ImGui::TableSetupColumn("Dist / LOS");
+				ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 48.0f);
+				ImGui::TableHeadersRow();
+
+				for (size_t i = 0; i < aiControllers.size(); ++i) {
+					const auto& ai = *aiControllers[i];
+					auto [stateName, stateColor] = GetAIStateDisplay(ai.Current);
+
+					ImGui::TableNextRow();
+					ImGui::PushID(static_cast<int>(i));
+
+					ImGui::TableSetColumnIndex(0);
+					ImGui::Text("Hunter %zu", i + 1);
+
+					ImGui::TableSetColumnIndex(1);
+					ImGui::TextColored(stateColor, "%s", stateName);
+
+					ImGui::TableSetColumnIndex(2);
+					ImGui::Text("%.0fpx %s", ai.DistanceToPlayer, ai.CanSeePlayer ? "[LOS]" : "");
+
+					ImGui::TableSetColumnIndex(3);
+					if (ImGui::SmallButton("Stun")) {
+						aiControllers[i]->Stun(2.5f);
+					}
+
+					ImGui::PopID();
+				}
+
+				ImGui::EndTable();
+			}
 			if (ImGui::Button("Reset")) {
 				aiSpeed = 140.0f;
 				aiSpeedChanged = true;
@@ -195,6 +260,12 @@ int main() {
 				playerSpeedChanged = true;
 				showNavMesh = false;
 				showPaths = false;
+				seed = 1;
+				map.GenerateMaze(seed, 14, 4);
+				navMesh.BuildFromGrid(map);
+				playerPhysics.SetPosition(map.GetPlayerSpawnWorldPos());
+				playerPhysics.SetVelocity({ 0.0f, 0.0f });
+				spawnAgents();
 			}
 
 			if (aiSpeedChanged) {

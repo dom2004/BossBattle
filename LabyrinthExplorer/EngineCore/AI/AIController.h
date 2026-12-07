@@ -26,6 +26,8 @@ namespace EngineCore {
 		virtual void Think(AIController&, const Agent&, float dt) = 0;
 	};
 
+	std::unique_ptr<AIState> CreateAIState(AIStateID id);
+
 	class AIController : public SteeringBehaviour {
 	public:
 		float VisionRange = 260.0f;
@@ -39,15 +41,18 @@ namespace EngineCore {
 		Vec2 PlayerPos{}, PlayerVel{}, LastKnownPos{};
 		bool CanSeePlayer = false, HasLastKnown = false;
 		float DistanceToPlayer = 0.0f;
+		float StunTime = 0.0f;
+		float Timer = 0.0f;
 
 		VecTarget Goal;
 		PathFollowBehaviour Path;
 		AIStateID Current = AIStateID::PATROL;
 
+		AIController(const NavMesh* mesh, const GridMap* map, const ITargetable* player, const std::vector<Agent>* agents);
+
 		AIController(const AIController&) = delete;
 		AIController& operator=(const AIController&) = delete;
 
-		AIController(const NavMesh* mesh, const GridMap* map, const ITargetable player, const std::vector<Agent>* agents);
 		void ChangeState(AIStateID next);
 		void Stun(float seconds);
 		void Update(const Agent& agent, float dt);

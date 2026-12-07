@@ -13,6 +13,7 @@ namespace EngineCore {
 		float WaypointRadius = 16.0f;
 		float SeparationWeight = 3.0f;
 		float SeparationRadius = 40.0f;
+		float SpeedScale = 1.0f;
 
 		std::vector<Vec2> CurrentPath;
 		size_t CurrentWaypointIndex = 0;
