@@ -42,7 +42,7 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v145</PlatformToolset>
+    <PlatformToolset>v143</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
@@ -170,6 +170,7 @@
     <ClInclude Include="EngineCore\AI\PathFollowBehaviour.h" />
     <ClInclude Include="EngineCore\AI\SparseGraph.h" />
     <ClInclude Include="EngineCore\AI\SteeringBehaviour.h" />
+    <ClInclude Include="EngineCore\Assets\AssetManager.h" />
     <ClInclude Include="EngineCore\Shapes\AABB.h" />
     <ClInclude Include="EngineCore\Shapes\Circle.h" />
     <ClInclude Include="EngineCore\Shapes\Shape.h" />
