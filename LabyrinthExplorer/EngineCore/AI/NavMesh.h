@@ -20,7 +20,7 @@ namespace EngineCore {
 		}
 
 		bool Contains(Vec2 point) const {
-			return point.x >= Min.x && point.x <= Max.y && point.y >= Min.y && point.y <= Max.y;
+			return point.x >= Min.x && point.x <= Max.x && point.y >= Min.y && point.y <= Max.y;
 		}
 	};
 

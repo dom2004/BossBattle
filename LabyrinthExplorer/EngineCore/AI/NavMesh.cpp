@@ -132,14 +132,23 @@ namespace EngineCore {
 			return result;
 		}
 
-		result.push_back(to);
+		std::vector<NodeID> nodePath;
 		NodeID cur = toNode;
 		while (cur != GraphType::InvalidNodeId) {
-			result.push_back(graph.GetNode(cur).GetCentre());
+			nodePath.push_back(cur);
 			cur = previous[cur];
 		}
-		result.push_back(from);
-		std::reverse(result.begin(), result.end());
+
+		std::reverse(nodePath.begin(), nodePath.end());
+
+		size_t startIndex = (nodePath.size() > 1) ? 1 : 0;
+		for (size_t i = startIndex; i < nodePath.size(); ++i) {
+			result.push_back(graph.GetNode(nodePath[i]).GetCentre());
+		}
+
+		if (!result.empty() && (to - result.back()).LengthSq() > 4.0f) {
+			result.push_back(to);
+		}
 
 		return result;
 	}

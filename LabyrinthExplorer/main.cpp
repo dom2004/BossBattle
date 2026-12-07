@@ -65,7 +65,7 @@ int main() {
 	navMesh.BuildFromGrid(map);
 
 	bool showNavMesh = false;
-	bool showPaths = true;
+	bool showPaths = false;
 
 	std::vector<EngineCore::PathFollowBehaviour> pathBehaviours;
 	SeekBehaviour seekPlayer(&playerTarget);
@@ -193,6 +193,8 @@ int main() {
 				aiSpeedChanged = true;
 				playerSpeed = 220.0f;
 				playerSpeedChanged = true;
+				showNavMesh = false;
+				showPaths = false;
 			}
 
 			if (aiSpeedChanged) {
