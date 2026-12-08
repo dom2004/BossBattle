@@ -14,11 +14,19 @@
 #include <algorithm>
 #include <vector>
 
+/// <summary>
+/// Initialises constant Player Position.
+/// </summary>
 struct PlayerTarget : public EngineCore::ITargetable {
 	EngineCore::Vec2 Position{ 0.0f, 0.0f };
 	EngineCore::Vec2 GetTargetPosition() const override { return Position; }
 };
 
+/// <summary>
+/// Initialises AI FSM for their states. 
+/// </summary>
+/// <param name="state"></param>
+/// <returns>Specific state from the FSM the case needs</returns>
 static std::pair<const char*, ImVec4> GetAIStateDisplay(EngineCore::AIStateID state) {
 	switch (state) {
 	case EngineCore::AIStateID::PATROL:      return { "PATROL",      ImVec4(0.45f, 0.75f, 1.00f, 1.0f) }; 
@@ -35,6 +43,41 @@ struct TileSprite {
 	int row;
 	float rotation;
 };
+
+struct GhostSprites {
+	int bodyRow;
+	int faceCol;
+	bool isStunned; 
+};
+
+struct GeneratorEffects {
+	int col;
+	int row;
+	bool shuttingDown = false;
+	float deathTimer = 0.0f;
+	bool finished = false;
+};
+
+static GhostSprites GetGhostVisuals(size_t agentIndex, EngineCore::AIStateID state, float timer) {
+	static const int hunterColorRows[] = { 0,1,2,3 };
+	int baseRow = hunterColorRows[agentIndex % 4];
+
+	if (state == EngineCore::AIStateID::STUN) {
+		bool flashWhite = (static_cast<int>(timer * 6.0f) % 2) == 1;
+		return { flashWhite ? 9 : 8, -1, true };
+	}
+
+	int faceCol = 1;
+	switch (state) {
+		case EngineCore::AIStateID::PATROL: faceCol = 1; break;
+		case EngineCore::AIStateID::INVESTIGATE: faceCol = 7; break;
+		case EngineCore::AIStateID::HUNT: faceCol = 0; break;
+		case EngineCore::AIStateID::AMBUSH: faceCol = 6; break;
+		default: faceCol = 1; break;
+	}
+
+	return { baseRow, faceCol, false };
+}
 
 static TileSprite GetPacManWallTile(const EngineCore::GridMap& map, int c, int r) {
 	auto isWall = [&](int x, int y) {
@@ -86,6 +129,10 @@ public:
 	}
 };
 
+/// <summary>
+/// Main Game loop
+/// </summary>
+/// <returns>0 for debug purposes</returns>
 int main() {
 	// Maze Variables
 	const int cols = 25;
@@ -97,14 +144,26 @@ int main() {
 	const float virtualHeight = rows * tileSize;
 	SetConfigFlags(FLAG_WINDOW_RESIZABLE);
 	InitWindow(static_cast<int>(virtualWidth), static_cast<int>(virtualHeight), "Labyrinth Explorer - Agent and Physics Test");
+	MaximizeWindow();
 	SetTargetFPS(60);
 
 	AssetManager assets;
 	assets.LoadTex("tileset", "assets/PacManAssets_Map_TileSet.png");
+	assets.LoadTex("ghosts", "assets/PacManAssets-Ghosts.png");
+	assets.LoadTex("generator", "assets/EnergyOrb.png");
+	assets.LoadTex("generator_death", "assets/EnergyOrbDeath.png");
 
 	rlImGuiSetup(true);
-	bool showMenu = true;
+	bool showMenu = false;
 	float aiSpeed = 140.0f;
+	struct ResPreset { const char* label; int w; int h; };
+	const ResPreset resPresets[] = {
+		{"1200 x 912 (Native 1:1)", 1200, 912},
+		{"1280 x 720 (720p)", 1280, 720},
+		{"1600 x 900 (900p)", 1600, 900},
+		{"1920 x 1080 (1080p)", 1920, 1080}
+	};
+	int currentResIndex = 0;
 
 	EngineCore::GridMap map(cols, rows, tileSize);
 	unsigned int seed = 1;
@@ -124,6 +183,8 @@ int main() {
 
 	std::vector<std::unique_ptr<EngineCore::AIController>> aiControllers;
 	std::vector<EngineCore::Agent> agents;
+
+	std::vector<GeneratorEffects> genEffects;
 
 	auto spawnAgents = [&]() {
 		agents.clear();
@@ -148,9 +209,32 @@ int main() {
 
 	spawnAgents();
 
+	auto syncGenerators = [&]() {
+		genEffects.clear();
+		for (int r = 0; r < map.GetRows(); ++r) {
+			for (int c = 0; c < map.GetCols(); ++c) {
+				if (map.GetTileType(c, r) == EngineCore::TileType::Generator) {
+					genEffects.push_back({ c, r, false, 0.0f, false });
+				}
+			}
+		}
+	};
+	syncGenerators();
+
 	// Main loop
 	while (!WindowShouldClose()) {
 		float dt = GetFrameTime();
+
+		float screenW = static_cast<float>(GetScreenWidth());
+		float screenH = static_cast<float>(GetScreenHeight());
+
+		float scale = std::min(screenW / virtualWidth, screenH / virtualHeight);
+
+		Camera2D camera = { 0 };
+		camera.target = { virtualWidth * 0.5f, virtualHeight * 0.5f };
+		camera.offset = { screenW * 0.5f, screenH * 0.5f };
+		camera.rotation = 0.0f;
+		camera.zoom = scale;
 
 		if (!ImGui::GetIO().WantCaptureKeyboard && IsKeyPressed(KEY_R)) {
 			seed++;
@@ -159,10 +243,15 @@ int main() {
 			playerPhysics.SetPosition(map.GetPlayerSpawnWorldPos());
 			playerPhysics.SetVelocity({ 0.0f, 0.0f });
 			spawnAgents();
+			syncGenerators();
 		}
 
 		if (IsKeyPressed(KEY_TAB)) {
 			showMenu = !showMenu;
+		}
+
+		if (!ImGui::GetIO().WantCaptureKeyboard && IsKeyPressed(KEY_F11)) {
+			ToggleBorderlessWindowed();
 		}
 
 		EngineCore::Vec2 input = { 0.0f, 0.0f };
@@ -187,12 +276,43 @@ int main() {
 			agent.GetPhysics().ResolveWallCollisions(map, agent.Radius);
 		}
 
+		const float genDeathFps = 24.0f;
+		const int genDeathTotalFrames = 36;
+		const float genDeathDuration = genDeathTotalFrames / genDeathFps;
+
+		for (auto& gen : genEffects) {
+			if (!gen.shuttingDown && !gen.finished) {
+				EngineCore::Vec2 gPos = map.GridToWorldCenter(gen.col, gen.row);
+				if ((playerPhysics.GetPosition() - gPos).Length() < tileSize * 0.6f) {
+					gen.shuttingDown = true;
+					gen.deathTimer = 0.0f;
+				}
+			}
+			else if (gen.shuttingDown && !gen.finished) {
+				gen.deathTimer += dt;
+				if (gen.deathTimer >= genDeathDuration) {
+					gen.finished = true;
+				}
+			}
+		}
 
 		BeginDrawing();
 		ClearBackground(Color{ 18,20,26,255 });
 
+		BeginMode2D(camera);
+
 		const float srcTilePx = 16.0f;
 		const bool hasTileset = assets.HasTex("tileset");
+		
+		const bool hasGhosts = assets.HasTex("ghosts");
+		const int animFrame = static_cast<int>(GetTime() * 8.0) % 4;
+		const float ghostDrawSize = tileSize * 1.15f;
+
+		const bool hasGenerator = assets.HasTex("generator");
+		const int genTotalFrames = 80;
+		const int genFrame = static_cast<int>(GetTime() * 24.0) % genTotalFrames;
+		const int genCol = genFrame % 9;
+		const int genRow = genFrame / 9;
 
 		for (int r = 0; r < map.GetRows(); ++r) {
 			for (int c = 0; c < map.GetCols(); ++c) {
@@ -215,8 +335,19 @@ int main() {
 					}
 				}
 				else if (tileType == EngineCore::TileType::Generator) {
-					if (hasTileset) {
-						DrawCircle(static_cast<int>(centre.x), static_cast<int>(centre.y), tileSize * 0.28f, Color{ 0, 200, 0, 255 });
+					auto it = std::find_if(genEffects.begin(), genEffects.end(), [&](const GeneratorEffects& g) {return g.col == c && g.row == r; });
+					if (it != genEffects.end() && it->finished) {
+						DrawCircle(static_cast<int>(centre.x), static_cast<int>(centre.y), tileSize * 0.16f, Color{ 25, 35, 56, 255 });
+						DrawCircleLines(static_cast<int>(centre.x), static_cast<int>(centre.y), tileSize * 0.22f, Color{ 45, 70, 95, 255 });
+					}
+					else if (it != genEffects.end() && it->shuttingDown && assets.HasTex("generator_death")) {
+						int frame = std::min(static_cast<int>(it->deathTimer * genDeathFps), genTotalFrames - 1);
+						int dCol = frame % 6;
+						int dRow = frame / 6;
+						assets.DrawTile("generator_death", dCol, dRow, 64.0f, centre, tileSize * 1.4f);
+					}
+					else if (hasGenerator) {
+						assets.DrawTile("generator", genCol, genRow, 64.0f, centre, tileSize * 1.4f);
 					}
 					else {
 						DrawCircle(static_cast<int>(centre.x), static_cast<int>(centre.y), tileSize * 0.28f, Color{ 0, 200, 0, 255 });
@@ -244,7 +375,7 @@ int main() {
 				}
 			}
 
-			for (const auto& agent : agents) {
+			/*for (const auto& agent : agents) {
 				EngineCore::Vec2 aPos = agent.GetPosition();
 				EngineCore::Vec2 facing = agent.GetFacingVector();
 				EngineCore::Vec2 trailPos = agent.GetTargetPosition();
@@ -252,9 +383,35 @@ int main() {
 				DrawCircle(static_cast<int>(aPos.x), static_cast<int>(aPos.y), agent.Radius, RED);
 				DrawLine(static_cast<int>(aPos.x), static_cast<int>(aPos.y), static_cast<int>(aPos.x + facing.x * (agent.Radius + 10.0f)), static_cast<int>(aPos.y + facing.y * (agent.Radius + 10.0f)), WHITE);
 				DrawCircle(static_cast<int>(trailPos.x), static_cast<int>(trailPos.y), 4.0f, ORANGE);
+			}*/
+
+			for (size_t i = 0; i < agents.size(); ++i) {
+				const auto& agent = agents[i];
+				EngineCore::Vec2 facing = agent.GetFacingVector();
+				EngineCore::Vec2 aPos = agent.GetPosition();
+
+				if (hasGhosts) {
+					GhostSprites tex = GetGhostVisuals(i, aiControllers[i]->Current, static_cast<float>(GetTime()));
+					assets.DrawTile("ghosts", animFrame, tex.bodyRow, 32.0f, aPos, ghostDrawSize);
+
+					if (!tex.isStunned && tex.faceCol >= 0) {
+						EngineCore::Vec2 eyePos = { aPos.x + facing.x * 2.5f, aPos.y + facing.y * 2.0f };
+						assets.DrawTile("ghosts", tex.faceCol, 20, 16.0f, eyePos, ghostDrawSize);
+					}
+				}
+				else {
+					DrawCircle(static_cast<int>(aPos.x), static_cast<int>(aPos.y), agent.Radius, RED);
+				}
+				if (showPaths) {
+					EngineCore::Vec2 trailPos = agent.GetTargetPosition();
+					DrawLine(static_cast<int>(aPos.x), static_cast<int>(aPos.y), static_cast<int>(aPos.x + facing.x * (agent.Radius + 10.0f)), static_cast<int>(aPos.y + facing.y * (agent.Radius + 10.0f)), WHITE);
+					DrawCircle(static_cast<int>(trailPos.x), static_cast<int>(trailPos.y), 4.0f, ORANGE);
+				}
 			}
 
 			DrawCircle(static_cast<int>(pPos.x), static_cast<int>(pPos.y), entityRadius, YELLOW);
+
+			EndMode2D();
 
 			if (showMenu) {
 				rlImGuiBegin();
@@ -278,7 +435,7 @@ int main() {
 				if (ImGui::BeginTable("AgentStatesTable", 4, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
 					ImGui::TableSetupColumn("Agent", ImGuiTableColumnFlags_WidthFixed, 55.0f);
 					ImGui::TableSetupColumn("State", ImGuiTableColumnFlags_WidthFixed, 95.0f);
-					ImGui::TableSetupColumn("Dist / LOS");
+					ImGui::TableSetupColumn("Distance / LOS");
 					ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 48.0f);
 					ImGui::TableHeadersRow();
 
@@ -308,6 +465,70 @@ int main() {
 
 					ImGui::EndTable();
 				}
+				ImGui::SeparatorText("Generators");
+				if (ImGui::Button("Trigger Gen Shutdown")) {
+					for (auto& gen : genEffects) {
+						if (!gen.shuttingDown && !gen.finished) {
+							gen.shuttingDown = true;
+							gen.deathTimer = 0.0f;
+							break;
+						}
+					}
+				}
+				ImGui::SameLine();
+				if (ImGui::Button("Shutdown All Gens")) {
+					for (auto& gen : genEffects) {
+						if (!gen.shuttingDown && !gen.finished) {
+							gen.shuttingDown = true;
+							gen.deathTimer = 0.0F;
+						}
+					}
+				}
+				ImGui::SameLine();
+				if (ImGui::Button("Restore All")) {
+					for (auto& gen : genEffects) {
+						gen.shuttingDown = false;
+						gen.deathTimer = 0.0f;
+						gen.finished = false;
+					}
+				}
+				ImGui::SeparatorText("Window");
+				bool isBorderless = IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
+				if (ImGui::Checkbox("Borderless Fullscreen [F11]", &isBorderless)) {
+					if (IsWindowState(FLAG_WINDOW_MAXIMIZED)) {
+						RestoreWindow();
+					}
+					ToggleBorderlessWindowed();
+				}
+
+				if (ImGui::BeginCombo("Resolution", resPresets[currentResIndex].label)) {
+					for (int i = 0; i < IM_ARRAYSIZE(resPresets); ++i) {
+						bool isSelected = (currentResIndex == i);
+						if (ImGui::Selectable(resPresets[i].label, isSelected)) {
+							currentResIndex = i;
+
+							if (isBorderless || IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)) {
+								ToggleBorderlessWindowed();
+								isBorderless = false;
+							}
+							if (IsWindowState(FLAG_WINDOW_MAXIMIZED)) {
+								RestoreWindow();
+							}
+
+							SetWindowSize(resPresets[i].w, resPresets[i].h);
+
+							int monitor = GetCurrentMonitor();
+							int monW = GetMonitorWidth(monitor);
+							int monH = GetMonitorHeight(monitor);
+							SetWindowPosition((monW - resPresets[i].w) / 2, (monH - resPresets[i].h) / 2);
+						}
+						if (isSelected) {
+							ImGui::SetItemDefaultFocus();
+						}
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::TextDisabled("Active: %d x %d", GetScreenWidth(), GetScreenHeight());
 				if (ImGui::Button("Reset")) {
 					aiSpeed = 140.0f;
 					aiSpeedChanged = true;
@@ -321,6 +542,7 @@ int main() {
 					playerPhysics.SetPosition(map.GetPlayerSpawnWorldPos());
 					playerPhysics.SetVelocity({ 0.0f, 0.0f });
 					spawnAgents();
+					syncGenerators();
 				}
 
 				if (aiSpeedChanged) {
