@@ -6,6 +6,8 @@
 #include "raylib.h"
 
 void GameOverState::Update(float dt, GameStateMachine& machine) {
+	UpdateMusicStream(m_gameOverMusic);
+
 	if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_R)) {
 		m_ctx.ResetNewRun();
 		machine.ChangeState(std::make_unique<PlayingState>(m_ctx));
@@ -16,6 +18,11 @@ void GameOverState::Update(float dt, GameStateMachine& machine) {
 }
 
 void GameOverState::Enter() {
+	m_gameOverMusic = LoadMusicStream("Assets/GameOverMusic.mp3");
+	m_gameOverMusic.looping = false;
+	SetMusicVolume(m_gameOverMusic, 0.5f);
+	PlayMusicStream(m_gameOverMusic);
+
 	if (m_ctx.Score > m_ctx.HighScore) {
 		m_ctx.HighScore = m_ctx.Score;
 	}
@@ -25,6 +32,14 @@ void GameOverState::Enter() {
 	current.lastScore = m_ctx.Score;
 	current.highestLevel = std::max(current.highestLevel, m_ctx.Level);
 	SaveManager::Save(current);
+}
+
+void GameOverState::Exit() {
+	if (m_gameOverMusic.ctxData != nullptr) {
+		StopMusicStream(m_gameOverMusic);
+		UnloadMusicStream(m_gameOverMusic);
+		m_gameOverMusic.ctxData = nullptr;
+	}
 }
 
 void GameOverState::Draw() {

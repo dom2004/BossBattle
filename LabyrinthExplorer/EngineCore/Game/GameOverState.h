@@ -8,7 +8,9 @@ public:
 	void Update(float dt, GameStateMachine& machine) override; 
 	void Draw() override;
 	void Enter() override;
+	void Exit() override;
 
 private:
 	GameContext& m_ctx;
+	Music m_gameOverMusic{};
 };
