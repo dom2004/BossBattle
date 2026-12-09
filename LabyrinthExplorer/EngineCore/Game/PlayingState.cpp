@@ -90,9 +90,6 @@ namespace {
 		m_map(ctx.Cols, ctx.Rows, ctx.TileSize),
 		m_playerPhysics(1.0f, { 0.0f, 0.0f }) {}
 
-	void PlayingState::Enter() {
-		ResetLevel();
-	}
 
 	void PlayingState::ResetLevel() {
 		m_map.GenerateMaze(m_ctx.Seed, 14, 4);
@@ -105,6 +102,7 @@ namespace {
 		m_levelClearTimer = 0.0f;
 		SpawnAgents();
 		SyncGenerators();
+		m_empWaves.clear();
 	}
 
 	void PlayingState::SpawnAgents() {
@@ -138,6 +136,18 @@ namespace {
 					m_genEffects.push_back({ c, r, false, 0.0f, false });
 				}
 			}
+		}
+	}
+
+	void PlayingState::Enter() {
+		m_fogMask = LoadRenderTexture(static_cast<int>(m_ctx.VirtualWidth), static_cast<int>(m_ctx.VirtualHeight));
+		ResetLevel();
+	}
+
+	void PlayingState::Exit() {
+		if (m_fogMask.id > 0) {
+			UnloadRenderTexture(m_fogMask);
+			m_fogMask.id = 0;
 		}
 	}
 
@@ -194,10 +204,26 @@ namespace {
 			else if (gen.shuttingDown && !gen.finished) {
 				gen.deathTimer += dt;
 				if (gen.deathTimer >= genDeathDuration) {
+					EngineCore::Vec2 gPos = m_map.GridToWorldCenter(gen.col, gen.row);
+					for (auto& ai : m_aiControllers) {
+						ai->Stun(3.0f);
+					}
+					m_empWaves.push_back({ gPos, m_ctx.TileSize * 0.5f, m_ctx.VirtualWidth * 0.65f, 1.0f });
 					gen.finished = true;
 				}
 			}
-		} 
+		}
+
+		for (auto it = m_empWaves.begin(); it != m_empWaves.end();) {
+			it->radius += 650.0f * dt;
+			it->alpha = 1.0f - (it->radius / it->maxRadius);
+			if (it->alpha <= 0.0f) {
+				it = m_empWaves.erase(it);
+			}
+			else {
+				++it;
+			}
+		}
 
 		if (remainingGens == 0 && !m_genEffects.empty()) {
 			m_levelCleared = true;
@@ -215,7 +241,7 @@ namespace {
 
 			float hitDist = entityRadius + m_agents[i].Radius * 0.85f;
 			if ((m_playerPhysics.GetPosition() - m_agents[i].GetPosition()).Length() < hitDist) {
-				if (m_aiControllers[i]->Current != EngineCore::AIStateID::STUN && m_invulnTimer <= 0.0f) {
+				if (!m_ctx.GodMode && m_aiControllers[i]->Current != EngineCore::AIStateID::STUN && m_invulnTimer <= 0.0f) {
 					m_ctx.Lives--;
 					if (m_ctx.Lives <= 0) {
 						machine.ChangeState(std::make_unique<GameOverState>(m_ctx));
@@ -308,19 +334,101 @@ namespace {
 			else {
 				DrawCircle(static_cast<int>(aPos.x), static_cast<int>(aPos.y), m_agents[i].Radius, RED);
 			}
+
+			if (m_ctx.ShowPaths) {
+				const auto& path = m_aiControllers[i]->Path.CurrentPath;
+				size_t startIdx = m_aiControllers[i]->Path.CurrentWaypointIndex;
+
+				if (startIdx < path.size()) {
+					DrawLineEx({ aPos.x, aPos.y }, { path[startIdx].x, path[startIdx].y }, 2.0f, YELLOW);
+					for (size_t p = startIdx; p + 1 < path.size(); ++p) {
+						DrawLineEx({ path[p].x, path[p].y }, { path[p + 1].x, path[p + 1].y }, 2.0f, ORANGE);
+						DrawCircle(static_cast<int>(path[p].x), static_cast<int>(path[p].y), 3.5f, YELLOW);
+					}
+					DrawCircle(static_cast<int>(path.back().x), static_cast<int>(path.back().y), 5.0f, RED);
+				}
+				DrawLineEx({ aPos.x, aPos.y }, { aPos.x + facing.x * 24.0f, aPos.y + facing.y * 24.0f }, 2.0f, SKYBLUE);
+			}
 		}
+
 
 		bool visible = (m_invulnTimer <= 0.0f) || (static_cast<int>(m_invulnTimer * 10.0f) % 2 == 0);
 		if (visible) {
 			EngineCore::Vec2 pPos = m_playerPhysics.GetPosition();
 			DrawCircle(static_cast<int>(pPos.x), static_cast<int>(pPos.y), tileSize * 0.35f, YELLOW);
 		}
+
+		for (const auto& wave : m_empWaves) {
+			unsigned char a = static_cast<unsigned char>(std::clamp(wave.alpha, 0.0f, 1.0f) * 255.0f);
+			DrawRing(Vector2{ wave.origin.x, wave.origin.y }, wave.radius - 6.0f, wave.radius, 0.0f, 360.0f, 48, Color{ 90,210,255,a });
+			DrawCircleLines(static_cast<int>(wave.origin.x), static_cast<int>(wave.origin.y), wave.radius * 0.85f, Color{ 200,245,255,static_cast<unsigned char>(a * 0.6f) });
+		}
+
+		if (m_ctx.EnableFogOfWar && m_fogMask.id > 0) {
+			EndMode2D();
+
+			BeginTextureMode(m_fogMask);
+			ClearBackground(Color{ 0,0,0,255 });
+			BeginBlendMode(BLEND_ADDITIVE);
+			EngineCore::Vec2 pPos = m_playerPhysics.GetPosition();
+			DrawCircleGradient(Vector2{ pPos.x, pPos.y }, m_ctx.VisionRadius, Color{ 255,255,255,255 }, Color{ 0,0,0,0 });
+
+			for (const auto& gen : m_genEffects) {
+				if (!gen.shuttingDown && !gen.finished) {
+					EngineCore::Vec2 gPos = m_map.GridToWorldCenter(gen.col, gen.row);
+					DrawCircleGradient(Vector2{ pPos.x, pPos.y }, m_ctx.VisionRadius, Color{ 255,255,255,255 }, Color{ 0,0,0,0 });
+				}
+			}
+
+			EndBlendMode();
+			EndTextureMode();
+
+			BeginMode2D(m_ctx.Camera);
+			BeginBlendMode(BLEND_MULTIPLIED);
+			Rectangle source = { 0.0f, 0.0f, static_cast<float>(m_fogMask.texture.width), -static_cast<float>(m_fogMask.texture.height) };
+			Rectangle destination = { 0.0f,0.0f,m_ctx.VirtualWidth, m_ctx.VirtualHeight };
+			DrawTexturePro(m_fogMask.texture, source, destination, Vector2{ 0.0f,0.0f }, 0.0f, WHITE);
+			EndBlendMode();
+		}
+	}
+
+	void PlayingState::DrawAbilityHUD(const std::vector<AbilitySlot>& abilities) {
+		const int slotSize = 80;
+		const int spacing = 18;
+		const int totalWidth = static_cast<int>(abilities.size()) * slotSize + static_cast<int>(abilities.size() - 1) * spacing;
+		const int startX = (GetScreenWidth() - totalWidth) / 2;
+		const int startY = GetScreenHeight() - slotSize - 22;
+
+		for (size_t i = 0; i < abilities.size(); ++i) {
+			const auto& ab = abilities[i];
+			int x = startX + static_cast<int>(i) * (slotSize + spacing);
+			bool ready = (ab.cooldown <= 0.0f);
+
+			DrawRectangle(x, startY, slotSize, slotSize, Color{ 16,20,30,220 });
+			if (!ready && ab.maxCooldown > 0.0f) {
+				float ratio = std::clamp(ab.cooldown / ab.maxCooldown, 0.0f, 1.0f);
+				int fillH = static_cast<int>(slotSize * ratio);
+				DrawRectangle(x, startY + (slotSize - fillH), slotSize, fillH, Color{ 0,0,0,175 });
+			}
+
+			Color borderCol = ready ? ab.accentColour : Color{ 70,80,100,255 };
+			DrawRectangleLinesEx(Rectangle{ (float)x, (float)startY, (float)slotSize, (float)slotSize }, 2.0f, borderCol);
+
+			DrawText(ab.name, x + (slotSize - MeasureText(ab.name, 12)) / 2, startY + 8, 12, ready ? RAYWHITE : GRAY);
+			if (!ready) {
+				const char* cdText = TextFormat("&.1f", ab.cooldown);
+				DrawText(cdText, x + (slotSize - MeasureText(cdText, 18)) / 2, startY + 24, 18, GOLD);
+			}
+
+			DrawText(ab.keyLabel, x + (slotSize - MeasureText(ab.keyLabel, 10)) / 2, startY + slotSize - 13, 10, LIGHTGRAY);
+
+		}
 	}
 
 	void PlayingState::DrawHUD() {
 		int activeGens = 0;
 		for (const auto& g : m_genEffects) {
-			if (!g.shuttingDown && !g.finished) activeGens;
+			if (!g.shuttingDown && !g.finished) activeGens++;
 		}
 
 		DrawText(TextFormat("LEVEL: %d", m_ctx.Level), 20, 14, 22, RAYWHITE);
@@ -335,25 +443,32 @@ namespace {
 			DrawRectangle(0, h / 2 - 45, w, 90, Color{ 0,0,0,190 });
 			DrawText(clearText, (w - MeasureText(clearText, 40)) / 2, h / 2 - 20, 40, GREEN);
 		}
+
+		DrawAbilityHUD({
+		{ "DASH",  "[SPACE]", 0.0f, 4.0f, SKYBLUE },
+		{ "PULSE", "[E]",     2.4f, 8.0f, GOLD },
+		{ "SONAR", "[Q]",     0.0f, 6.0f, GREEN }
+			});
 	}
 
 	void PlayingState::DrawDebugImGui() {
 		rlImGuiBegin();
 		ImGui::Begin("Debug Menu [TAB]");
+		ImGui::SeparatorText("Game Settings");
 		ImGui::Text("FPS: %d", GetFPS());
-		if (ImGui::SliderFloat("Agent Speed", &m_ctx.BaseAISpeed, 50.0f, 300.0f)) {
-			for (auto& agent : m_agents) {
-				agent.MaxSpeed = m_ctx.BaseAISpeed;
-			}
-		}
-		ImGui::SliderFloat("Player Speed", &m_ctx.PlayerSpeed, 50.0f, 300.0f);
 		ImGui::Checkbox("Show NavMesh", &m_ctx.ShowNavMesh);
 		ImGui::Checkbox("Show A* Paths", &m_ctx.ShowPaths);
+		ImGui::Checkbox("Fog of War", &m_ctx.EnableFogOfWar);
 		if (ImGui::InputScalar("Seed", ImGuiDataType_U32, &m_ctx.Seed, nullptr, nullptr, "%u", ImGuiInputTextFlags_EnterReturnsTrue)) {
 			ResetLevel();
 		}
 
 		ImGui::SeparatorText("AI Agents");
+		if (ImGui::SliderFloat("Agent Speed", &m_ctx.BaseAISpeed, 50.0f, 300.0f)) {
+			for (auto& agent : m_agents) {
+				agent.MaxSpeed = m_ctx.BaseAISpeed;
+			}
+		}
 
 		if (ImGui::BeginTable("AgentStatesTable", 4, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
 			ImGui::TableSetupColumn("Agent", ImGuiTableColumnFlags_WidthFixed, 55.0f);
@@ -387,49 +502,57 @@ namespace {
 			}
 
 			ImGui::EndTable();
-			ImGui::SeparatorText("Generators");
-			if (ImGui::Button("Trigger Gen Shutdown")) {
-				for (auto& gen : m_genEffects) {
-					if (!gen.shuttingDown && !gen.finished) {
-						gen.shuttingDown = true;
-						gen.deathTimer = 0.0f;
-						break;
-					}
-				}
-			}
-			ImGui::SameLine();
-			if (ImGui::Button("Shutdown All Gens")) {
-				for (auto& gen : m_genEffects) {
-					if (!gen.shuttingDown && !gen.finished) {
-						gen.shuttingDown = true;
-						gen.deathTimer = 0.0f;
-					}
-				}
-			}
-			ImGui::SameLine();
-			if (ImGui::Button("Restore All")) {
-				for (auto& gen : m_genEffects) {
-					gen.shuttingDown = false;
-					gen.deathTimer = 0.0f;
-					gen.finished = false;
-				}
-			}
-
-			ImGui::SeparatorText("Session");
-			if (ImGui::Button("Next Level")) {
-				m_ctx.Level++;
-				m_ctx.Seed++;
-				ResetLevel();
-			}
-			ImGui::SameLine();
-			if (ImGui::Button("Reset Run")) {
-				m_ctx.ResetNewRun();
-				m_ctx.ShowNavMesh = false;
-				m_ctx.ShowPaths = false;
-				ResetLevel();
-			}
-
-			ImGui::End();
-			rlImGuiEnd();
 		}
+
+		ImGui::SeparatorText("Player");
+		ImGui::Checkbox("Enable God Mode", &m_ctx.GodMode);
+		ImGui::SliderFloat("Player Speed", &m_ctx.PlayerSpeed, 50.0f, 300.0f);
+		if (m_ctx.EnableFogOfWar) {
+			ImGui::SliderFloat("Vision Radius", &m_ctx.VisionRadius, 80.0f, 450.0f);
+		}
+
+		ImGui::SeparatorText("Generators");
+		if (ImGui::Button("Trigger Gen Shutdown")) {
+			for (auto& gen : m_genEffects) {
+				if (!gen.shuttingDown && !gen.finished) {
+					gen.shuttingDown = true;
+					gen.deathTimer = 0.0f;
+					break;
+				}
+			}
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Shutdown All Gens")) {
+			for (auto& gen : m_genEffects) {
+				if (!gen.shuttingDown && !gen.finished) {
+					gen.shuttingDown = true;
+					gen.deathTimer = 0.0f;
+				}
+			}
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Restore All")) {
+			for (auto& gen : m_genEffects) {
+				gen.shuttingDown = false;
+				gen.deathTimer = 0.0f;
+				gen.finished = false;
+			}
+		}
+
+		ImGui::SeparatorText("Session");
+		if (ImGui::Button("Next Level")) {
+			m_ctx.Level++;
+			m_ctx.Seed++;
+			ResetLevel();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Reset Run")) {
+			m_ctx.ResetNewRun();
+			m_ctx.ShowNavMesh = false;
+			m_ctx.ShowPaths = false;
+			ResetLevel();
+		}
+
+		ImGui::End();
+		rlImGuiEnd();
 	}

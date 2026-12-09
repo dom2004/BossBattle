@@ -17,8 +17,11 @@ struct GameContext {
 	int Score = 0;
 	int HighScore = 0;
 	int Lives = 3;
+	bool GodMode = false;
 	float BaseAISpeed = 140.0f;
 	float PlayerSpeed = 220.0f;
+	bool EnableFogOfWar = true;
+	float VisionRadius = 150.0f;
 
 	bool ShowDebugMenu = false;
 	bool ShowNavMesh = false;
@@ -30,5 +33,6 @@ struct GameContext {
 		Score = 0;
 		Lives = 3;
 		BaseAISpeed = 140.0f;
+		EnableFogOfWar = true;
 	}
 };

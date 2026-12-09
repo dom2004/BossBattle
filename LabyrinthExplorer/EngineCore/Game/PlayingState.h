@@ -22,10 +22,26 @@ struct GeneratorEffects {
 	bool finished = false; 
 };
 
+struct EMPShockwave {
+	EngineCore::Vec2 origin; 
+	float radius = 0.0f;
+	float maxRadius = 400.0f;
+	float alpha = 1.0f;
+};
+
+struct AbilitySlot {
+	const char* name;
+	const char* keyLabel;
+	float cooldown = 0.0f;
+	float maxCooldown = 5.0f;
+	Color accentColour = SKYBLUE;
+};
+
 class PlayingState : public IGameState {
 public:
 	explicit PlayingState(GameContext& context);
 	void Enter() override;
+	void Exit() override;
 	void Update(float dt, GameStateMachine& machine) override;
 	void Draw() override; 
 
@@ -35,6 +51,7 @@ private:
 	void SyncGenerators();
 	void DrawWorld();
 	void DrawHUD();
+	void DrawAbilityHUD(const std::vector<AbilitySlot>& abilities);
 	void DrawDebugImGui();
 
 	GameContext& m_ctx;
@@ -42,6 +59,8 @@ private:
 	EngineCore::NavMesh m_navMesh;
 	EngineCore::PhysicsObject m_playerPhysics;
 	PlayerTarget m_playerTarget;
+	RenderTexture2D m_fogMask{ 0 };
+	std::vector<EMPShockwave> m_empWaves;
 
 	std::vector<std::unique_ptr<EngineCore::AIController>> m_aiControllers;
 	std::vector<EngineCore::Agent> m_agents;
