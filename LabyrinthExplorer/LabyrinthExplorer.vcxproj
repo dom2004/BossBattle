@@ -165,6 +165,7 @@
     <ClCompile Include="ImGui\rlImGui.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="EngineCore\AI\PhysicsObject.cpp" />
+    <ClCompile Include="EngineCore\Game\SettingsState.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="EngineCore\AI\Agent.h" />
@@ -190,6 +191,7 @@
     <ClInclude Include="EngineCore\World\GridMap.h" />
     <ClInclude Include="EngineCore\AI\PhysicsObject.h" />
     <ClInclude Include="ImGui\imgui.h" />
+    <ClInclude Include="EngineCore\Game\SettingsState.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

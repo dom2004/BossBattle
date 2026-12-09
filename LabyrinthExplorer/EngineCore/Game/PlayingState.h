@@ -64,6 +64,9 @@ private:
 	std::vector<EMPShockwave> m_empWaves;
 	Sound m_sfxGenShutdown{};
 	Sound m_sfxEMPBlast{};
+	Sound m_sfxPlayerDamage{};
+	Music m_gameMusic{};
+	EngineCore::Vec2 m_lastMoveDir{ 1.0f,0.0f };
 
 	std::vector<std::unique_ptr<EngineCore::AIController>> m_aiControllers;
 	std::vector<EngineCore::Agent> m_agents;
@@ -74,4 +77,9 @@ private:
 	bool m_levelCleared = false;
 	float m_fogRevealTimer = 0.0f;
 	float m_fogRevealDuration = 1.5;
+	float m_dashCooldown = 0.0f;
+	float m_dashTimer = 0.0f; 
+	const float m_dashMaxCooldown = 4.0f;
+	const float m_dashDuration = 0.16f;
+	const float m_dashSpeedMultiplier = 3.2f; 
 };

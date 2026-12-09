@@ -3,7 +3,24 @@
 #include "PlayingState.h"
 #include "raylib.h"
 
+void TitleState::Enter() {
+	m_titleMusic = LoadMusicStream("Assets/MainMenuTheme.mp3");
+	m_titleMusic.looping = true;
+	SetMusicVolume(m_titleMusic, 0.65f);
+	PlayMusicStream(m_titleMusic);
+}
+
+void TitleState::Exit() {
+	if (m_titleMusic.ctxData != nullptr) {
+		StopMusicStream(m_titleMusic);
+		UnloadMusicStream(m_titleMusic);
+		m_titleMusic.ctxData = nullptr;
+	}
+}
+
 void TitleState::Update(float dt, GameStateMachine& machine) {
+	UpdateMusicStream(m_titleMusic);
+
 	if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
 		m_ctx.ResetNewRun();
 		machine.ChangeState(std::make_unique<PlayingState>(m_ctx));

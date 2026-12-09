@@ -144,13 +144,26 @@ namespace {
 	void PlayingState::Enter() {
 		m_fogMask = LoadRenderTexture(static_cast<int>(m_ctx.VirtualWidth), static_cast<int>(m_ctx.VirtualHeight));
 		ResetLevel();
-		m_sfxGenShutdown = LoadSound("Assets/Shutdown2.wav");
+		m_sfxGenShutdown = LoadSound("Assets/Shutdown.wav");
 		m_sfxEMPBlast = LoadSound("Assets/Boom.wav");
+		m_sfxPlayerDamage = LoadSound("Assets/Hit1.wav");
+
+		m_gameMusic = LoadMusicStream("Assets/MainGameMusic.mp3");
+		m_gameMusic.looping = true;
+		SetMusicVolume(m_gameMusic, 0.5f);
+		PlayMusicStream(m_gameMusic);
 	}
 
 	void PlayingState::Exit() {
 		UnloadSound(m_sfxGenShutdown);
 		UnloadSound(m_sfxEMPBlast);
+		UnloadSound(m_sfxPlayerDamage);
+
+		if (m_gameMusic.ctxData != nullptr) {
+			StopMusicStream(m_gameMusic);
+			UnloadMusicStream(m_gameMusic);
+			m_gameMusic.ctxData = nullptr;
+		}
 
 		if (m_fogMask.id > 0) {
 			UnloadRenderTexture(m_fogMask);
@@ -159,6 +172,8 @@ namespace {
 	}
 
 	void PlayingState::Update(float dt, GameStateMachine& machine) {
+		UpdateMusicStream(m_gameMusic);
+
 		if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P)) {
 			machine.PushOverlay(std::make_unique<PauseState>(m_ctx));
 			return;
@@ -188,43 +203,77 @@ namespace {
 		if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))  input.x -= 1.0f;
 		if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) input.x += 1.0f;
 
-		const float entityRadius = m_ctx.TileSize * 0.35f;
-		m_playerPhysics.SetVelocity(input.Normalised() * m_ctx.PlayerSpeed);
+		if (m_dashCooldown > 0.0f) m_dashCooldown = std::max(0.0f, m_dashCooldown - dt);
+		if (m_dashTimer > 0.0f) m_dashTimer = std::max(0.0f, m_dashTimer - dt);
+
+		EngineCore::Vec2 moveDir = input.Normalised();
+		if (moveDir.Length() > 0.0f) {
+			m_lastMoveDir = moveDir;
+		}
+
+		if (IsKeyPressed(KEY_SPACE) && m_dashCooldown <= 0.0f && m_dashTimer <= 0.0f) {
+			m_dashTimer = m_dashDuration;
+			m_dashCooldown = m_dashMaxCooldown;
+		}
+
+		const float entityRadius = m_ctx.TileSize * 0.35;
+		if (m_dashTimer > 0.0f) {
+			m_playerPhysics.SetVelocity(m_lastMoveDir * (m_ctx.PlayerSpeed * m_dashSpeedMultiplier));
+		}
+		else {
+			m_playerPhysics.SetVelocity(moveDir * m_ctx.PlayerSpeed);
+		}
+
 		m_playerPhysics.Update(dt);
 		m_playerPhysics.ResolveWallCollisions(m_map, entityRadius);
 		m_playerTarget.Position = m_playerPhysics.GetPosition();
 
 		const float genDeathDuration = 36.0f / 24.0f;
 		int remainingGens = 0;
+		bool anyShuttingDown = false;
+
 		for (auto& gen : m_genEffects) {
 			if (!gen.shuttingDown && !gen.finished) {
 				EngineCore::Vec2 gPos = m_map.GridToWorldCenter(gen.col, gen.row);
 				if ((m_playerPhysics.GetPosition() - gPos).Length() < m_ctx.TileSize * 0.6f) {
 					gen.shuttingDown = true;
 					gen.deathTimer = 0.0f;
+					anyShuttingDown = true;
 					m_ctx.Score += 250;
 					if (m_ctx.Score > m_ctx.HighScore) m_ctx.HighScore = m_ctx.Score;
 				}
-				else {
-					remainingGens++;
-				}
 			}
 			else if (gen.shuttingDown && !gen.finished) {
-				PlaySound(m_sfxGenShutdown);
+				anyShuttingDown = true;
 				gen.deathTimer += dt;
 				if (gen.deathTimer >= genDeathDuration) {
 					EngineCore::Vec2 gPos = m_map.GridToWorldCenter(gen.col, gen.row);
-					for (auto& ai : m_aiControllers) {
-						ai->Stun(3.0f);
+					const float empRadius = m_ctx.TileSize * 4.5f;
+					for (size_t i = 0; i < m_agents.size(); i++) {
+						if ((m_agents[i].GetPosition() - gPos).Length() <= empRadius) {
+							m_aiControllers[i]->Stun(3.0f);
+						}
 					}
 					m_empWaves.push_back({ gPos, m_ctx.TileSize * 0.5f, m_ctx.VirtualWidth * 0.65f, 1.0f });
 					PlaySound(m_sfxEMPBlast);
-					m_fogRevealTimer = 2.5;
-					m_fogRevealDuration = 1.5f;
+					m_fogRevealDuration = 0.4f;
 					m_fogRevealTimer = m_fogRevealDuration;
 					gen.finished = true;
 				}
 			}
+
+			if (!gen.finished) {
+				remainingGens++;
+			}
+		}
+
+		if (anyShuttingDown) {
+			if (!IsSoundPlaying(m_sfxGenShutdown)) {
+				PlaySound(m_sfxGenShutdown);
+			}
+		}
+		else if (IsSoundPlaying(m_sfxGenShutdown)) {
+			StopSound(m_sfxGenShutdown);
 		}
 
 		for (auto it = m_empWaves.begin(); it != m_empWaves.end();) {
@@ -238,7 +287,7 @@ namespace {
 			}
 		}
 
-		if (remainingGens == 0 && !m_genEffects.empty()) {
+		if (remainingGens == 0 && !m_genEffects.empty() && m_empWaves.empty()) {
 			m_levelCleared = true;
 			m_levelClearTimer = 2.0f;
 			m_ctx.Score += 1000 * m_ctx.Level;
@@ -254,8 +303,9 @@ namespace {
 
 			float hitDist = entityRadius + m_agents[i].Radius * 0.85f;
 			if ((m_playerPhysics.GetPosition() - m_agents[i].GetPosition()).Length() < hitDist) {
-				if (!m_ctx.GodMode && m_aiControllers[i]->Current != EngineCore::AIStateID::STUN && m_invulnTimer <= 0.0f) {
+				if (!m_ctx.GodMode && m_aiControllers[i]->Current != EngineCore::AIStateID::STUN && m_invulnTimer <= 0.0f && m_dashTimer <= 0.0f) {
 					m_ctx.Lives--;
+					PlaySound(m_sfxPlayerDamage);
 					if (m_ctx.Lives <= 0) {
 						machine.ChangeState(std::make_unique<GameOverState>(m_ctx));
 						return;
@@ -366,9 +416,10 @@ namespace {
 
 
 		bool visible = (m_invulnTimer <= 0.0f) || (static_cast<int>(m_invulnTimer * 10.0f) % 2 == 0);
-		if (visible) {
+		if (visible || m_dashTimer > 0.0f) {
 			EngineCore::Vec2 pPos = m_playerPhysics.GetPosition();
-			DrawCircle(static_cast<int>(pPos.x), static_cast<int>(pPos.y), tileSize * 0.35f, YELLOW);
+			Color playerCol = (m_dashTimer > 0.0f) ? SKYBLUE : YELLOW;
+			DrawCircle(static_cast<int>(pPos.x), static_cast<int>(pPos.y), tileSize * 0.35f, playerCol);
 		}
 
 		for (const auto& wave : m_empWaves) {
@@ -439,7 +490,7 @@ namespace {
 
 			DrawText(ab.name, x + (slotSize - MeasureText(ab.name, 12)) / 2, startY + 8, 12, ready ? RAYWHITE : GRAY);
 			if (!ready) {
-				const char* cdText = TextFormat("&.1f", ab.cooldown);
+				const char* cdText = TextFormat("%.1f", ab.cooldown);
 				DrawText(cdText, x + (slotSize - MeasureText(cdText, 18)) / 2, startY + 24, 18, GOLD);
 			}
 
@@ -456,7 +507,7 @@ namespace {
 
 		DrawText(TextFormat("LEVEL: %d", m_ctx.Level), 20, 14, 22, RAYWHITE);
 		DrawText(TextFormat("SCORE: %06d", m_ctx.Score), 170, 14, 22, GOLD);
-		DrawText(TextFormat("HIGHEST LEVEL: %06d", m_ctx.HighScore), 750, 14, 22, Color{ 90,210,255,255 });
+		DrawText(TextFormat("HIGHEST LEVEL: %06d", m_ctx.HighScore), 850, 14, 22, Color{ 90,210,255,255 });
 		DrawText(TextFormat("CORES LEFT: %d", activeGens), 390, 14, 22, SKYBLUE);
 		DrawText(TextFormat("LIVES: %d", m_ctx.Lives), GetScreenWidth() - 140, 14, 22, YELLOW);
 
@@ -469,7 +520,7 @@ namespace {
 		}
 
 		DrawAbilityHUD({
-		{ "DASH",  "[SPACE]", 0.0f, 4.0f, SKYBLUE },
+		{ "DASH",  "[SPACE]", m_dashCooldown, m_dashMaxCooldown, SKYBLUE },
 		{ "PULSE", "[E]",     2.4f, 8.0f, GOLD },
 		{ "SONAR", "[Q]",     0.0f, 6.0f, GREEN }
 			});

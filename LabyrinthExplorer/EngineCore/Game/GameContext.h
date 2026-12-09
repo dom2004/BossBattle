@@ -27,6 +27,7 @@ struct GameContext {
 	bool ShowNavMesh = false;
 	bool ShowPaths = false;
 
+
 	void ResetNewRun() {
 		Seed = 1;
 		Level = 1;
