@@ -4,12 +4,16 @@
 #include "EngineCore/Game/GameContext.h"
 #include "EngineCore/Game/GameStateMachine.h"
 #include "EngineCore/Game/TitleState.h"
+#include "EngineCore/Game/SaveManager.h"
 #include <algorithm>
 
 int main() {
 	GameContext context;
+	SaveData save = SaveManager::Load();
+	context.HighScore = save.highScore;
 	SetConfigFlags(FLAG_WINDOW_RESIZABLE);
 	InitWindow(static_cast<int>(context.VirtualWidth), static_cast<int>(context.VirtualHeight), "Labyrinth Explorer");
+	InitAudioDevice();
 	SetExitKey(KEY_NULL);	
 	MaximizeWindow();
 	SetTargetFPS(60);
@@ -42,13 +46,14 @@ int main() {
 		machine.Update(dt);
 
 		BeginDrawing();
-		ClearBackground(Color{ 18,20,26,255 });
+		ClearBackground(Color{ 0,0,0,0 });
 		machine.Draw();
 		EndDrawing();
 	}
 
 	assets.UnloadAll();
 	rlImGuiShutdown();
+	CloseAudioDevice();
 	CloseWindow();
 	return 0;
 }

@@ -1,4 +1,5 @@
 #include "GameOverState.h"
+#include "SaveManager.h"
 #include "GameStateMachine.h"
 #include "PlayingState.h"
 #include "TitleState.h"
@@ -12,6 +13,18 @@ void GameOverState::Update(float dt, GameStateMachine& machine) {
 	else if (IsKeyPressed(KEY_ESCAPE)) {
 		machine.ChangeState(std::make_unique<TitleState>(m_ctx));
 	}
+}
+
+void GameOverState::Enter() {
+	if (m_ctx.Score > m_ctx.HighScore) {
+		m_ctx.HighScore = m_ctx.Score;
+	}
+
+	SaveData current = SaveManager::Load();
+	current.highScore = std::max(current.highScore, m_ctx.HighScore);
+	current.lastScore = m_ctx.Score;
+	current.highestLevel = std::max(current.highestLevel, m_ctx.Level);
+	SaveManager::Save(current);
 }
 
 void GameOverState::Draw() {

@@ -18,6 +18,8 @@ void TitleState::Draw() {
 	const char* subtitle = "Shut down all energy cores. Avoid the hunters!";
 	const char* prompt = "PRESS [ENTER] OR [SPACE] TO START";
 
+	ClearBackground(Color{ 14,18,28,230 });
+
 	DrawText(title, (w - MeasureText(title, 52)) / 2, h / 3, 52, GOLD);
 	DrawText(subtitle, (w - MeasureText(subtitle, 22)) / 2, h / 3 + 70, 22, RAYWHITE);
 

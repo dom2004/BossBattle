@@ -137,5 +137,8 @@
     <ClInclude Include="EngineCore\Game\GameOverState.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="EngineCore\Game\SaveManager.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

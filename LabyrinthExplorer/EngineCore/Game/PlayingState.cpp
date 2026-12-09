@@ -5,6 +5,7 @@
 #include "imgui.h"
 #include "rlimgui.h"
 #include <algorithm>
+#include <random>
 
 namespace {
 	struct TileSprite {
@@ -103,6 +104,7 @@ namespace {
 		SpawnAgents();
 		SyncGenerators();
 		m_empWaves.clear();
+		m_fogRevealTimer = 0.0f;
 	}
 
 	void PlayingState::SpawnAgents() {
@@ -142,9 +144,14 @@ namespace {
 	void PlayingState::Enter() {
 		m_fogMask = LoadRenderTexture(static_cast<int>(m_ctx.VirtualWidth), static_cast<int>(m_ctx.VirtualHeight));
 		ResetLevel();
+		m_sfxGenShutdown = LoadSound("Assets/Shutdown2.wav");
+		m_sfxEMPBlast = LoadSound("Assets/Boom.wav");
 	}
 
 	void PlayingState::Exit() {
+		UnloadSound(m_sfxGenShutdown);
+		UnloadSound(m_sfxEMPBlast);
+
 		if (m_fogMask.id > 0) {
 			UnloadRenderTexture(m_fogMask);
 			m_fogMask.id = 0;
@@ -173,6 +180,7 @@ namespace {
 		}
 
 		if (m_invulnTimer > 0.0f) m_invulnTimer -= dt;
+		if (m_fogRevealTimer > 0.0f) m_fogRevealTimer -= dt;
 
 		EngineCore::Vec2 input = { 0.0f, 0.0f };
 		if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))    input.y -= 1.0f;
@@ -202,6 +210,7 @@ namespace {
 				}
 			}
 			else if (gen.shuttingDown && !gen.finished) {
+				PlaySound(m_sfxGenShutdown);
 				gen.deathTimer += dt;
 				if (gen.deathTimer >= genDeathDuration) {
 					EngineCore::Vec2 gPos = m_map.GridToWorldCenter(gen.col, gen.row);
@@ -209,6 +218,10 @@ namespace {
 						ai->Stun(3.0f);
 					}
 					m_empWaves.push_back({ gPos, m_ctx.TileSize * 0.5f, m_ctx.VirtualWidth * 0.65f, 1.0f });
+					PlaySound(m_sfxEMPBlast);
+					m_fogRevealTimer = 2.5;
+					m_fogRevealDuration = 1.5f;
+					m_fogRevealTimer = m_fogRevealDuration;
 					gen.finished = true;
 				}
 			}
@@ -367,8 +380,18 @@ namespace {
 		if (m_ctx.EnableFogOfWar && m_fogMask.id > 0) {
 			EndMode2D();
 
+			float revealAlpha = 0.0f;
+			if (m_fogRevealTimer > 0.0f && m_fogRevealDuration > 0.0f) {
+				float elapsed = m_fogRevealDuration - m_fogRevealTimer;
+				float fadeOut = std::clamp(elapsed / 0.35f, 0.0f, 1.0f);
+				float fadeIn = std::clamp(m_fogRevealTimer / 0.75f, 0.0f, 1.0f);
+				revealAlpha = std::min(fadeOut, fadeIn);
+			}
+
+			unsigned char ambient = static_cast<unsigned char>(revealAlpha * 255.0f);
+
 			BeginTextureMode(m_fogMask);
-			ClearBackground(Color{ 0,0,0,255 });
+			ClearBackground(Color{ ambient,ambient,ambient,255 });
 			BeginBlendMode(BLEND_ADDITIVE);
 			EngineCore::Vec2 pPos = m_playerPhysics.GetPosition();
 			DrawCircleGradient(Vector2{ pPos.x, pPos.y }, m_ctx.VisionRadius, Color{ 255,255,255,255 }, Color{ 0,0,0,0 });
@@ -433,6 +456,7 @@ namespace {
 
 		DrawText(TextFormat("LEVEL: %d", m_ctx.Level), 20, 14, 22, RAYWHITE);
 		DrawText(TextFormat("SCORE: %06d", m_ctx.Score), 170, 14, 22, GOLD);
+		DrawText(TextFormat("HIGHEST LEVEL: %06d", m_ctx.HighScore), 750, 14, 22, Color{ 90,210,255,255 });
 		DrawText(TextFormat("CORES LEFT: %d", activeGens), 390, 14, 22, SKYBLUE);
 		DrawText(TextFormat("LIVES: %d", m_ctx.Lives), GetScreenWidth() - 140, 14, 22, YELLOW);
 
@@ -461,6 +485,13 @@ namespace {
 		ImGui::Checkbox("Fog of War", &m_ctx.EnableFogOfWar);
 		if (ImGui::InputScalar("Seed", ImGuiDataType_U32, &m_ctx.Seed, nullptr, nullptr, "%u", ImGuiInputTextFlags_EnterReturnsTrue)) {
 			ResetLevel();
+		}
+		static float masterVolume = 1.0f;
+		float volPercent = masterVolume * 100.0f;
+		ImGui::SetNextItemWidth(-1.0f);
+		if (ImGui::SliderFloat("##MasterVolume", &volPercent, 0.0f, 100.0f, "Volume: %.0f%%")) {
+			masterVolume = volPercent / 100.0f;
+			SetMasterVolume(masterVolume);
 		}
 
 		ImGui::SeparatorText("AI Agents");

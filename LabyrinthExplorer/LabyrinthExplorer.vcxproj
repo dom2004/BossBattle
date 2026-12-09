@@ -134,7 +134,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NO_FONT_AWESOME</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Dependencies\include;$(ProjectDir)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Dependencies\include;$(ProjectDir);imgui</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
     <Link>
@@ -181,6 +181,7 @@
     <ClInclude Include="EngineCore\Game\IGameState.h" />
     <ClInclude Include="EngineCore\Game\PauseState.h" />
     <ClInclude Include="EngineCore\Game\PlayingState.h" />
+    <ClInclude Include="EngineCore\Game\SaveManager.h" />
     <ClInclude Include="EngineCore\Game\TitleState.h" />
     <ClInclude Include="EngineCore\Shapes\AABB.h" />
     <ClInclude Include="EngineCore\Shapes\Circle.h" />

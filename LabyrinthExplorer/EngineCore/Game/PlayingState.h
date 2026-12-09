@@ -49,6 +49,7 @@ private:
 	void ResetLevel();
 	void SpawnAgents();
 	void SyncGenerators();
+	void RandomiseGenerators(int count = 4, int minTileSpacing = 6);
 	void DrawWorld();
 	void DrawHUD();
 	void DrawAbilityHUD(const std::vector<AbilitySlot>& abilities);
@@ -61,6 +62,8 @@ private:
 	PlayerTarget m_playerTarget;
 	RenderTexture2D m_fogMask{ 0 };
 	std::vector<EMPShockwave> m_empWaves;
+	Sound m_sfxGenShutdown{};
+	Sound m_sfxEMPBlast{};
 
 	std::vector<std::unique_ptr<EngineCore::AIController>> m_aiControllers;
 	std::vector<EngineCore::Agent> m_agents;
@@ -69,4 +72,6 @@ private:
 	float m_invulnTimer = 0.0f;
 	float m_levelClearTimer = 0.0f;
 	bool m_levelCleared = false;
+	float m_fogRevealTimer = 0.0f;
+	float m_fogRevealDuration = 1.5;
 };

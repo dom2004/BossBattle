@@ -7,6 +7,7 @@ public:
 	explicit GameOverState(GameContext& context) : m_ctx(context) {}
 	void Update(float dt, GameStateMachine& machine) override; 
 	void Draw() override;
+	void Enter() override;
 
 private:
 	GameContext& m_ctx;
