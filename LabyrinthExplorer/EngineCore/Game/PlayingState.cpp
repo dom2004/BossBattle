@@ -557,10 +557,19 @@ namespace {
 	}
 
 	void PlayingState::DrawHUD() {
+		const float screenW = static_cast<float>(GetScreenWidth());
+		const float screenH = static_cast<float>(GetScreenHeight());
+		const float uiScale = screenH / m_ctx.VirtualHeight;
+
+		auto S = [&](float v) {return static_cast<int>(v * uiScale);};
+
 		int activeGens = 0;
 		for (const auto& g : m_genEffects) {
 			if (!g.shuttingDown && !g.finished) activeGens++;
 		}
+
+		const int fontSize = S(22);
+		const int topY = S(14);
 
 		DrawText(TextFormat("LEVEL: %d", m_ctx.Level), 20, 14, 22, RAYWHITE);
 		DrawText(TextFormat("SCORE: %06d", m_ctx.Score), 170, 14, 22, GOLD);
