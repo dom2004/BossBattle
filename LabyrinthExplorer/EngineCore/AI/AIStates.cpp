@@ -5,7 +5,7 @@
 namespace EngineCore {
 	namespace {
 		struct PatrolState : AIState {
-			void Enter(AIController& ai) override { ai.Path.SpeedScale = 0.6f; PickPoint(ai); }
+			void Enter(AIController& ai) override { ai.Path.SpeedScale = ai.PatrolSpeedScale; PickPoint(ai); }
 			void Think(AIController& ai, const Agent& agent, float) override {
 				if (ai.CanSeePlayer) return ai.ChangeState(AIStateID::HUNT);
 				if ((ai.Goal.Pos - agent.GetPosition()).Length() < 24.0f) PickPoint(ai);

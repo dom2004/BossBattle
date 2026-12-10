@@ -120,21 +120,44 @@ namespace {
 		m_aiControllers.clear();
 
 		const float entityRadius = m_ctx.TileSize * 0.35f;
+		const int level = std::max(0, m_ctx.Level - 1);
+
+		const float VisionRange = std::min(320.0f + level * 35.0f, 650.0f);
+		const float LoseSightTime = std::min(2.0f + level * 35.0f, 5.5f);
+		const float AmbushLookAhead = std::min(1.2f + level * 0.25f, 2.8f);
+		const float AmbushEnterDistance = std::min(140.0f, 240.0f - level * 0.15f);
+		const float AmbushExitDistance = std::min(85.0f, 150.0f - level * 0.10f);
+		const float PatrolSpeedScale = std::min(0.60f + level * 0.04f, 0.90f);
+		const float RepathInterval = std::min(0.10f, 0.35f - level * 0.04f);
+		const float SteeringForce = std::min(12.0f + level * 1.2f, 24.0f);
+
 
 		const auto spawns = m_map.GetHunterSpawnsWorldPos();
 		m_aiControllers.reserve(spawns.size());
 		m_agents.reserve(spawns.size());
 
-		for (const auto& spawnPos : spawns) {
+		for (size_t index = 0; index < spawns.size(); ++index) {
 			auto controller = std::make_unique<EngineCore::AIController>(&m_navMesh, &m_map, &m_playerTarget, &m_agents);
-			EngineCore::Agent agent(spawnPos, 0.0f, &controller->Path, entityRadius);
+			controller->VisionRange = VisionRange;
+			controller->LoseSightTime = LoseSightTime;
+			controller->AmbushLookAheadMax = AmbushLookAhead;
+			controller->AmbushEnterDistance = AmbushEnterDistance;
+			controller->AmbushExitDistance = AmbushExitDistance;
+			controller->PatrolSpeedScale = PatrolSpeedScale;
+			controller->RepathInterval = RepathInterval;
+
+			if (m_ctx.Level >= 2 && index % 2 == 1) {
+				controller->AmbushLookAheadMax = std::min(AmbushLookAhead + 0.6f, 3.2f);
+				controller->AmbushEnterDistance *= 0.8f;
+			}
+
+			EngineCore::Agent agent(spawns[index], 0.0f, &controller->Path, entityRadius);
 			agent.MaxSpeed = m_ctx.BaseAISpeed;
-			agent.Steering = 12.0f;
+			agent.Steering = SteeringForce;
 			agent.TrailDistance = m_ctx.TileSize * 0.6f;
 
 			m_agents.push_back(agent);
 			m_aiControllers.push_back(std::move(controller));
-
 		}
 	}
 

@@ -43,6 +43,10 @@ namespace EngineCore {
 		float DistanceToPlayer = 0.0f;
 		float StunTime = 0.0f;
 		float Timer = 0.0f;
+		float AmbushLookAheadMax = 1.5f;
+		float RepathInterval = 0.35f;
+		float PatrolSpeedScale = 0.6f;
+		float InvestigateTime = 2.0f;
 
 		VecTarget Goal;
 		PathFollowBehaviour Path;
