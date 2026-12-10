@@ -146,7 +146,7 @@ namespace EngineCore {
 			result.push_back(graph.GetNode(nodePath[i]).GetCentre());
 		}
 
-		if (!result.empty() && (to - result.back()).LengthSq() > 4.0f) {
+		if (!result.empty() && graph.GetNode(toNode).Contains(to) && (to - result.back()).LengthSq() > 4.0f) {
 			result.push_back(to);
 		}
 

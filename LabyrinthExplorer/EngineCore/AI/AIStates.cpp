@@ -18,6 +18,10 @@ namespace EngineCore {
 
 		struct InvestigateState : AIState {
 			void Enter(AIController& ai) override {
+				if (!ai.HasLastKnown) {
+					ai.ChangeState(AIStateID::PATROL);
+					return;
+				}
 				ai.Path.SpeedScale = 0.8f;
 				ai.Goal.Pos = ai.LastKnownPos;
 				ai.Timer = 0.0f;
@@ -37,7 +41,7 @@ namespace EngineCore {
 			void Think(AIController& ai, const Agent&, float dt) override {
 				ai.Goal.Pos = ai.CanSeePlayer ? ai.PlayerPos : ai.LastKnownPos;
 				ai.Timer = ai.CanSeePlayer ? 0.0f : ai.Timer + dt;
-				if (!ai.CanSeePlayer && ai.LoseSightTime) return ai.ChangeState(AIStateID::INVESTIGATE);
+				if (!ai.CanSeePlayer && ai.Timer > ai.LoseSightTime) return ai.ChangeState(AIStateID::INVESTIGATE);
 				if (ai.CanSeePlayer && ai.DistanceToPlayer > ai.AmbushEnterDistance)
 					ai.ChangeState(AIStateID::AMBUSH);
 			}
@@ -72,7 +76,9 @@ namespace EngineCore {
 			void Enter(AIController& ai) override { ai.Timer = ai.StunTime; }
 			void Think(AIController& ai, const Agent&, float dt) override {
 				ai.Timer -= dt;
-				if (ai.Timer <= 0.0f) ai.ChangeState(AIStateID::INVESTIGATE);
+				if (ai.Timer <= 0) {
+					ai.ChangeState(ai.HasLastKnown ? AIStateID::INVESTIGATE : AIStateID::PATROL);
+				}
 			}
 		};
 	}

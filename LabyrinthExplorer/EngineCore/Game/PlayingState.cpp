@@ -95,9 +95,11 @@ namespace {
 	void PlayingState::ResetLevel() {
 		m_map.GenerateMaze(m_ctx.Seed, 14, 4);
 		m_navMesh.BuildFromGrid(m_map);
+
 		m_playerPhysics.SetPosition(m_map.GetPlayerSpawnWorldPos());
 		m_playerPhysics.SetVelocity({ 0.0f, 0.0f });
 		m_playerTarget.Position = m_playerPhysics.GetPosition();
+
 		EngineCore::Vec2 startPos = m_playerPhysics.GetPosition();
 		m_camera.target = { startPos.x, startPos.y };
 		m_camera.offset = { GetScreenWidth() * 0.5f, GetScreenHeight() * 0.5f };
@@ -232,6 +234,7 @@ namespace {
 
 		m_playerPhysics.Update(dt);
 		m_playerPhysics.ResolveWallCollisions(m_map, entityRadius);
+		m_playerTarget.Position = m_playerPhysics.GetPosition();
 		EngineCore::Vec2 pPos = m_playerPhysics.GetPosition();
 		float lerpFactor = std::min(1.0f, 10.0f * dt);
 		m_camera.target.x += (pPos.x - m_camera.target.x) * lerpFactor;
@@ -334,6 +337,15 @@ namespace {
 					m_invulnTimer = 2.0f;
 					m_playerPhysics.SetPosition(m_map.GetPlayerSpawnWorldPos());
 					m_playerPhysics.SetVelocity({ 0.0f, 0.0f });
+
+					for (auto& controller : m_aiControllers) {
+						controller->HasLastKnown = false;
+						if (controller->Current == EngineCore::AIStateID::HUNT ||
+							controller->Current == EngineCore::AIStateID::INVESTIGATE ||
+							controller->Current == EngineCore::AIStateID::AMBUSH) {
+							controller->ChangeState(EngineCore::AIStateID::PATROL);
+						}
+					}
 				}
 			}
 		}
@@ -472,7 +484,7 @@ namespace {
 			for (const auto& gen : m_genEffects) {
 				if (!gen.shuttingDown && !gen.finished) {
 					EngineCore::Vec2 gPos = m_map.GridToWorldCenter(gen.col, gen.row);
-					DrawCircleGradient(Vector2{ pPos.x, pPos.y }, m_ctx.VisionRadius * 0.45f, Color{ 255,255,255,255 }, Color{ 0,0,0,0 });
+					DrawCircleGradient(Vector2{ gPos.x, gPos.y }, m_ctx.VisionRadius * 0.45f, Color{ 255,255,255,255 }, Color{ 0,0,0,0 });
 				}
 			}
 
