@@ -49,7 +49,6 @@ private:
 	void ResetLevel();
 	void SpawnAgents();
 	void SyncGenerators();
-	void RandomiseGenerators(int count = 4, int minTileSpacing = 6);
 	void DrawWorld();
 	void DrawHUD();
 	void DrawAbilityHUD(const std::vector<AbilitySlot>& abilities);
@@ -67,6 +66,7 @@ private:
 	Sound m_sfxPlayerDamage{};
 	Music m_gameMusic{};
 	EngineCore::Vec2 m_lastMoveDir{ 1.0f,0.0f };
+	Camera2D m_camera{};
 
 	std::vector<std::unique_ptr<EngineCore::AIController>> m_aiControllers;
 	std::vector<EngineCore::Agent> m_agents;

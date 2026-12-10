@@ -119,6 +119,9 @@ namespace EngineCore {
 		SetTileType(1, 1, TileType::PlayerSpawn);
 		_playerSpawnWorld = GridToWorldCenter(1, 1);
 
+		std::random_device rd;
+		std::mt19937 genRNG(rd());
+
 		int midCol = _cols / 2;
 		int midRow = _rows / 2;
 
@@ -142,7 +145,7 @@ namespace EngineCore {
 
 			if (!floorTiles.empty()) {
 				std::uniform_int_distribution<int> dist(0, static_cast<int>(floorTiles.size() - 1));
-				GridCoord chosenTile = floorTiles[dist(rng)];
+				GridCoord chosenTile = floorTiles[dist(genRNG)];
 				SetTileType(chosenTile.col, chosenTile.row, TileType::Generator);
 				_generatorCoords.push_back(chosenTile);
 			}

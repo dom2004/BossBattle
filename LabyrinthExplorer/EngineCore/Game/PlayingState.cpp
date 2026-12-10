@@ -98,6 +98,12 @@ namespace {
 		m_playerPhysics.SetPosition(m_map.GetPlayerSpawnWorldPos());
 		m_playerPhysics.SetVelocity({ 0.0f, 0.0f });
 		m_playerTarget.Position = m_playerPhysics.GetPosition();
+		EngineCore::Vec2 startPos = m_playerPhysics.GetPosition();
+		m_camera.target = { startPos.x, startPos.y };
+		m_camera.offset = { GetScreenWidth() * 0.5f, GetScreenHeight() * 0.5f };
+		m_camera.rotation = 0.0f;
+		m_camera.zoom = 1.85;
+
 		m_invulnTimer = 1.5;
 		m_levelCleared = false;
 		m_levelClearTimer = 0.0f;
@@ -142,7 +148,7 @@ namespace {
 	}
 
 	void PlayingState::Enter() {
-		m_fogMask = LoadRenderTexture(static_cast<int>(m_ctx.VirtualWidth), static_cast<int>(m_ctx.VirtualHeight));
+		m_fogMask = LoadRenderTexture(GetScreenWidth(), GetScreenHeight());
 		ResetLevel();
 		m_sfxGenShutdown = LoadSound("Assets/Shutdown.wav");
 		m_sfxEMPBlast = LoadSound("Assets/Boom.wav");
@@ -226,7 +232,22 @@ namespace {
 
 		m_playerPhysics.Update(dt);
 		m_playerPhysics.ResolveWallCollisions(m_map, entityRadius);
-		m_playerTarget.Position = m_playerPhysics.GetPosition();
+		EngineCore::Vec2 pPos = m_playerPhysics.GetPosition();
+		float lerpFactor = std::min(1.0f, 10.0f * dt);
+		m_camera.target.x += (pPos.x - m_camera.target.x) * lerpFactor;
+		m_camera.target.y += (pPos.y - m_camera.target.y) * lerpFactor;
+
+		float halfViewW = (GetScreenWidth() * 0.5f) / m_camera.zoom;
+		float halfViewH = (GetScreenHeight() * 0.5f) / m_camera.zoom;
+		float mapW = m_map.GetCols() * m_ctx.TileSize;
+		float mapH = m_map.GetRows() * m_ctx.TileSize;
+
+		if (mapW > halfViewW * 2.0f) {
+			m_camera.target.x = std::clamp(m_camera.target.x, halfViewW, mapW - halfViewW);
+		}
+		if (mapH > halfViewH * 2.0f) {
+			m_camera.target.y = std::clamp(m_camera.target.y, halfViewH, mapH - halfViewH);
+		}
 
 		const float genDeathDuration = 36.0f / 24.0f;
 		int remainingGens = 0;
@@ -319,10 +340,7 @@ namespace {
 	}
 
 	void PlayingState::Draw() {
-		BeginMode2D(m_ctx.Camera);
 		DrawWorld();
-		EndMode2D();
-
 		DrawHUD();
 		if (m_ctx.ShowDebugMenu) {
 			DrawDebugImGui();
@@ -339,6 +357,8 @@ namespace {
 		const int animFrame = static_cast<int>(GetTime() * 8.0) % 4;
 		const float ghostDrawSize = tileSize * 1.15f;
 		const int genFrame = static_cast<int>(GetTime() * 24.0) % 80;
+
+		BeginMode2D(m_camera);
 
 		for (int r = 0; r < m_map.GetRows(); ++r) {
 			for (int c = 0; c < m_map.GetCols(); ++c) {
@@ -428,9 +448,9 @@ namespace {
 			DrawCircleLines(static_cast<int>(wave.origin.x), static_cast<int>(wave.origin.y), wave.radius * 0.85f, Color{ 200,245,255,static_cast<unsigned char>(a * 0.6f) });
 		}
 
-		if (m_ctx.EnableFogOfWar && m_fogMask.id > 0) {
-			EndMode2D();
+		EndMode2D();
 
+		if (m_ctx.EnableFogOfWar && m_fogMask.id > 0) {
 			float revealAlpha = 0.0f;
 			if (m_fogRevealTimer > 0.0f && m_fogRevealDuration > 0.0f) {
 				float elapsed = m_fogRevealDuration - m_fogRevealTimer;
@@ -443,24 +463,26 @@ namespace {
 
 			BeginTextureMode(m_fogMask);
 			ClearBackground(Color{ ambient,ambient,ambient,255 });
+			BeginMode2D(m_camera);
 			BeginBlendMode(BLEND_ADDITIVE);
+
 			EngineCore::Vec2 pPos = m_playerPhysics.GetPosition();
 			DrawCircleGradient(Vector2{ pPos.x, pPos.y }, m_ctx.VisionRadius, Color{ 255,255,255,255 }, Color{ 0,0,0,0 });
 
 			for (const auto& gen : m_genEffects) {
 				if (!gen.shuttingDown && !gen.finished) {
 					EngineCore::Vec2 gPos = m_map.GridToWorldCenter(gen.col, gen.row);
-					DrawCircleGradient(Vector2{ pPos.x, pPos.y }, m_ctx.VisionRadius, Color{ 255,255,255,255 }, Color{ 0,0,0,0 });
+					DrawCircleGradient(Vector2{ pPos.x, pPos.y }, m_ctx.VisionRadius * 0.45f, Color{ 255,255,255,255 }, Color{ 0,0,0,0 });
 				}
 			}
 
 			EndBlendMode();
+			EndMode2D();
 			EndTextureMode();
 
-			BeginMode2D(m_ctx.Camera);
 			BeginBlendMode(BLEND_MULTIPLIED);
 			Rectangle source = { 0.0f, 0.0f, static_cast<float>(m_fogMask.texture.width), -static_cast<float>(m_fogMask.texture.height) };
-			Rectangle destination = { 0.0f,0.0f,m_ctx.VirtualWidth, m_ctx.VirtualHeight };
+			Rectangle destination = { 0.0f, 0.0f, static_cast<float>(GetScreenWidth()), static_cast<float>(GetScreenHeight()) };
 			DrawTexturePro(m_fogMask.texture, source, destination, Vector2{ 0.0f,0.0f }, 0.0f, WHITE);
 			EndBlendMode();
 		}
